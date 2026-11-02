@@ -16,6 +16,14 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def tree_sha(directory):
+    digest = hashlib.sha256()
+    for path in sorted(p for p in directory.rglob('*') if p.is_file()):
+        digest.update(path.relative_to(directory).as_posix().encode() + b'\0')
+        digest.update(bytes.fromhex(sha(path)))
+    return digest.hexdigest()
+
+
 def main():
     state = subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=all'], cwd=ROOT, text=True)
     if state:
@@ -27,7 +35,9 @@ def main():
         'stage': 'synthetic-only',
         'source_revision': revision,
         'frontend_index_sha256': sha(ROOT / 'frontend/trackio-0.44.0/dist/index.html'),
+        'frontend_tree_sha256': tree_sha(ROOT / 'frontend/trackio-0.44.0/dist'),
         'frontend_lock_sha256': sha(ROOT / 'frontend/trackio-0.44.0/package-lock.json'),
+        'python_requirements_sha256': sha(ROOT / 'requirements-evaluation.txt'),
         'python_packages': dict(sorted(packages.items())),
         'container_images': {
             'authelia': 'authelia/authelia@sha256:bd97cff4fcbf715b5ff1f9ae286afbe6033afce385302520b0368122d43a6f54',

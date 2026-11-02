@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Restore a staging archive into disposable local services and verify it."""
 import argparse
+import hashlib
+import json
 import os
 import secrets
 import socket
@@ -44,6 +46,14 @@ def wait_port(port, processes):
     raise RuntimeError('restored service startup timed out')
 
 
+def tree_sha(directory):
+    digest = hashlib.sha256()
+    for path in sorted(p for p in directory.rglob('*') if p.is_file()):
+        digest.update(path.relative_to(directory).as_posix().encode() + b'\0')
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('archive', type=Path)
@@ -76,6 +86,9 @@ def main():
         frontend = directory / 'deployment/frontend/trackio-0.44.0/dist'
         if not (frontend / 'index.html').is_file():
             raise RuntimeError('backup does not contain the adjusted dashboard build')
+        manifest = json.loads((data / 'deployment-manifest.json').read_text())
+        if tree_sha(frontend) != manifest['frontend_tree_sha256']:
+            raise RuntimeError('restored frontend does not match the deployment manifest')
         env['TRACKIO_FRONTEND_DIR'] = str(frontend)
         names = ['trackio-restore-redis-' + secrets.token_hex(5), 'trackio-restore-auth-' + secrets.token_hex(5)]
         processes = []
