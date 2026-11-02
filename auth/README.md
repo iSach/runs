@@ -1,0 +1,9 @@
+# Authentication prototype
+
+This directory contains an installed synthetic staging design. `configuration.test.yml` contains deliberately public test secrets. `Caddyfile.test` is an undeployed routing fixture. Neither is a production configuration; the generated restricted configuration lives under `data/staging/`.
+
+The intended browser path uses Authelia's passkey login with a one-factor policy and a remembered 30-day session scoped to `runs.isach.be`. Its session store is planned to use an isolated Redis instance so sessions can survive an Authelia restart; Redis persistence and expiry still need testing. Passkey enrollment requires the owner to complete a bootstrap login and register a passkey on their device. The browser proxy strips cookies and write-token headers before Trackio; this alone is not a full audit of every mutation endpoint.
+
+The separate machine hostname uses `machine_auth.py` to verify the exact Trackio write-token header on every request before proxying. This token currently represents full access to the Trackio service, including reads. The checker binds to loopback, reads the token from a local restricted file per request, and refuses missing, duplicate, incorrect, and empty credentials. A loopback test exercises SDK initialization, scalar and image logging, protected image retrieval, and checker failure. Public TLS, spoofed forwarded headers, SDK resumption, production token rotation, and other failure modes must be tested end to end before exposure. Never put a real token in this repository, URLs, scripts, or logs.
+
+The staging images are pinned by digest, data and credentials are restricted, and public TLS and basic privacy checks have passed. Caddy's staging routes are marked in its main configuration; the previous file is preserved. Staging currently runs under the existing `sach` identity, and off-host backups, real-device enrollment, token rotation, and further failure testing remain open.

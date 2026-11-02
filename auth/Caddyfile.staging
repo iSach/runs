@@ -1,0 +1,41 @@
+# Isolated synthetic staging routes. Production research data is not enabled.
+auth.runs.isach.be {
+	reverse_proxy 127.0.0.1:19091
+}
+
+runs.isach.be {
+	route {
+		forward_auth 127.0.0.1:19091 {
+			uri /api/authz/forward-auth
+		}
+		@read_api {
+			method POST
+			path /api/get_* /api/list_artifacts /api/query_project
+		}
+		handle @read_api {
+			reverse_proxy 127.0.0.1:17860 {
+				header_up -Cookie
+				header_up -X-Trackio-Write-Token
+				header_up -Authorization
+			}
+		}
+		@safe method GET HEAD
+		handle @safe {
+			reverse_proxy 127.0.0.1:17860 {
+				header_up -Cookie
+				header_up -X-Trackio-Write-Token
+				header_up -Authorization
+			}
+		}
+		respond 403
+	}
+}
+
+ingest.runs.isach.be {
+	route {
+		forward_auth 127.0.0.1:19092 {
+			uri /verify
+		}
+		reverse_proxy 127.0.0.1:17860
+	}
+}

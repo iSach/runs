@@ -1,0 +1,53 @@
+name: trackio-staging-auth
+services:
+  redis:
+    image: redis@sha256:489a769e0a54dc245896132a15c72d2bc7296719954da99398f43a3877e5f8eb
+    user: '1001:1001'
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    volumes:
+      - /home/sach/track/data/staging/redis:/data
+    command: [redis-server, --appendonly, 'yes', --appendfsync, everysec, --save, '']
+    networks: [private]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  authelia:
+    image: authelia/authelia@sha256:bd97cff4fcbf715b5ff1f9ae286afbe6033afce385302520b0368122d43a6f54
+    user: '1001:1001'
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    healthcheck:
+      disable: true
+    tmpfs: [/tmp]
+    volumes:
+      - /home/sach/track/data/staging/authelia:/config
+    ports:
+      - '127.0.0.1:19091:9091'
+    networks: [private, frontend]
+    depends_on:
+      redis:
+        condition: service_healthy
+    command: [authelia, --config, /config/configuration.yml]
+networks:
+  private:
+    internal: true
+  frontend: {}

@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily private backup of Trackio synthetic staging
+
+[Timer]
+OnCalendar=*-*-* 03:17:00 America/New_York
+Persistent=true
+RandomizedDelaySec=10m
+Unit=trackio-staging-backup.service
+
+[Install]
+WantedBy=timers.target

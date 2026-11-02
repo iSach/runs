@@ -1,0 +1,20 @@
+[Unit]
+Description=Trackio synthetic staging dashboard (loopback only)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/sach/track
+Environment=TRACKIO_DIR=/home/sach/track/data/staging/server
+Environment=TRACKIO_TOKEN_FILE=/home/sach/track/data/staging/secrets/write-token
+Environment=TRACKIO_PORT=17860
+Environment=TRACKIO_FRONTEND_DIR=/home/sach/track/frontend/trackio-0.44.0/dist
+ExecStart=/home/sach/track/.venv/bin/python /home/sach/track/server/launch.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target
