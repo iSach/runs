@@ -1,6 +1,6 @@
 # Validation results
 
-All experiments below used Trackio 0.44.0, Python 3.10.14, an isolated environment, disposable data, and loopback HTTP. They do not establish production readiness.
+The initial local experiments used Trackio 0.44.0, Python 3.10.14, an isolated environment, disposable data, and loopback HTTP. Later staging and cluster checks are described separately below. They do not establish production readiness.
 
 | Check | Result |
 | --- | --- |
@@ -31,5 +31,9 @@ All experiments below used Trackio 0.44.0, Python 3.10.14, an isolated environme
 - Experimental recovery: a scalar and its configuration were restored from a stopped producer's pending SQLite buffer. A simulated interruption after server acceptance produced no duplicate on retry. Tests also verified refusal and preservation of local pending records for unreachable server, different destination, media, missing config, missing ID, and pending system metrics; a conflicting server configuration was not overwritten. This is not a complete crash-recovery proof or permission to use the tool for valuable runs.
 - Mid-run outage: in one disposable localhost test, the server was stopped during a running producer and restarted before it finished. All 13 synthetic steps appeared once; the maximum measured `log` calls were 0.16 ms healthy, 0.19 ms offline, and 0.40 ms after recovery. This is a single small test, not an overhead guarantee.
 - Slow server: a disposable endpoint accepted TCP connections but never replied. Native initialization with an explicit run name took about 15 seconds, shutdown took about 5 seconds, and one scalar remained pending on local storage. This is evidence that native initialization does not meet a tight wait budget; a bounded client design remains necessary.
+- Experimental local-first journal: in `scripts/journal_trial.py`, a producer wrote three records and exited abruptly; the offline uploader left its journal and checkpoint untouched, and retry after a simulated lost response delivered each record once. The test also exercised rank filtering, the size limit, destination isolation, an incomplete final record, non-finite indicators, recording production time, and distinct attempts for a logical run. It does not prove survival of a host or filesystem failure.
+- Journal on cluster storage: five synchronous, flushed scalar writes had median/maximum times of 0.86/0.93 ms on Flatiron job 7392421, 0.29/0.30 ms on Alan job 34336, and 0.25/0.36 ms on Lucia job 16487663. All three jobs completed with exit code 0. The Flatiron and Alan jobs uploaded and verified all five records and checked that a repeat upload added none. Lucia's job performed only local writes and no upload. These tiny tests provide neither latency bounds nor a representative overhead measurement.
+
+The journal is experimental: it has a one-shot uploader rather than unattended delivery, handles scalars but not media, retains outcome only locally, and exposes production time as a metric while Trackio's normal time is upload time. Synchronous filesystem writes can block; persistence across filesystem and host failures and behavior under sustained storage pressure are unproven.
 
 Do not interpret synthetic local success as evidence of safety for research workloads. Recovery, process interruption, duplicate behavior, bounded waits under slow networking, media privacy, TLS, and restore remain open gates.
