@@ -20,6 +20,8 @@ systemctl --user restart trackio-staging.service
 
 Trackio listens on `127.0.0.1:17860`, Authelia on `127.0.0.1:19091`, and the machine checker on `127.0.0.1:19092`. Access logs are disabled for Trackio; never include the token in a URL, job script, output, or diagnostics. The Caddy staging block is marked in `/etc/caddy/Caddyfile`; the previous file was saved as `/etc/caddy/Caddyfile.before-trackio-20261102T180634Z`. Validate a changed Caddy file before a reload and check existing websites afterward.
 
+`data/staging/deployment-manifest.json` records the clean local Git revision, frontend hashes, Python packages and pinned container digests for this staging deployment. After an intentional update and local commit, regenerate it with `.venv/bin/python scripts/write_deployment_manifest.py` and create a new backup.
+
 ## Backups and restore
 
 The timer `trackio-staging-backup.timer` runs around 03:17 America/New_York, with up to ten minutes' randomized delay. It briefly stops synthetic staging and authentication to make a consistent local archive; the most recent seven archives and four older weekly copies are retained. Archives under `data/staging-backups/` contain credentials and must remain private. A copy on the same server is **not an off-host backup**.
