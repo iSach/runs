@@ -79,6 +79,14 @@ for n in (1, 2):
             page.get_by_role('button', name='SELECT', exact=True).click()
             page.get_by_label('Select training-seed-01').click()
             assert page.get_by_text('1 SELECTED · PICK 2–4').is_visible()
+            page.get_by_label('Select training-seed-02').click()
+            page.get_by_role('link', name='COMPARE →').click()
+            page.get_by_text('COMPARE · 2 RUNS').wait_for(timeout=5000)
+            assert page.locator('.compare-list > div').count() == 2
+            compare_url = page.url
+            page.reload(wait_until='networkidle')
+            assert page.url == compare_url and page.locator('.compare-list > div').count() == 2
+            page.get_by_role('link', name='‹ RUNS').click()
             page.locator('.run-link').first.click()
             page.locator('.chart-plot').wait_for()
             page.locator('.chart-plot').focus()

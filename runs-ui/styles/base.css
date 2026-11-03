@@ -75,3 +75,15 @@ a { color: inherit; text-decoration: none; }
 .chart-expanded { position: fixed; inset: 0; z-index: 10; margin: 0; overflow-y: auto; background: var(--ground); }
 .chart-expanded .chart-body { height: 340px; } .expanded-head { margin-bottom: 8px; } .expanded-head button { min-width: 52px; min-height: 52px; }
 .settings { flex-direction: column; margin-top: 12px; }.settings label { display: flex; justify-content: space-between; padding: 8px; border-top: 1px solid var(--rule); }
+.compare-list > div { display: flex; align-items: center; min-height: 42px; gap: 8px; border-bottom: 1px solid var(--rule); background: var(--panel); }
+.compare-list .row-texture { align-self: stretch; }
+.compare-list a { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.compare-list small { display: block; color: var(--mute); }
+.compare-list button { width: 40px; min-height: 40px; }
+.compare-symbol { display: inline-block; width: 17px; height: 8px; border-top: 2px solid var(--series-0); position: relative; }
+.compare-symbol::after { content: ''; position: absolute; left: 6px; top: -5px; width: 6px; height: 6px; background: var(--series-0); }
+.compare-symbol.slot-1 { border-color: var(--series-1); border-top-style: dashed; }.compare-symbol.slot-1::after { background: var(--series-1); border-radius: 50%; }
+.compare-symbol.slot-2 { border-color: var(--series-2); border-top-style: dotted; }.compare-symbol.slot-2::after { background: var(--series-2); transform: rotate(45deg); }
+.compare-symbol.slot-3 { border-color: var(--series-3); border-top-style: dashed; }.compare-symbol.slot-3::after { background: var(--hollow); border: 1px solid var(--series-3); }
+.mixed-note { padding: 8px; background: var(--group); }
+.diff-row { display: grid !important; grid-template-columns: repeat(auto-fit,minmax(90px,1fr)); }
