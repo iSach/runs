@@ -40,7 +40,13 @@ export class Store {
       }));
       const runsByProject = await Promise.all(projects.map(async (project) => {
         const [records, configs] = await Promise.all([this.api.getRunsForProject(project), this.api.getRunConfigs(project)]);
-        return Promise.all(records.map(async (record) => ({ project, ...record, config: configs[record.id] ?? {}, logs: await this.api.getLogs(project, record.name, record.id) })));
+        return Promise.all(records.map(async (record) => {
+          const config = { ...(configs[record.id] ?? {}) };
+          // Trackio includes the launch command in configs, which may contain
+          // secrets; do not retain it in the browser's offline snapshot.
+          delete config._Command;
+          return { project, ...record, config, logs: await this.api.getLogs(project, record.name, record.id) };
+        }));
       }));
       const snapshotAt = this.demo ? Date.parse('2026-11-02T16:00:00Z') : Date.now();
       this.data = { projects, scheduler, runs: runsByProject.flat(), snapshotAt };
@@ -58,7 +64,7 @@ export class Store {
     const now = this.offline || this.demo ? this.data.snapshotAt : Date.now();
     let terminalChanged = false;
     const runs = this.data.runs.map((r) => {
-      const slurm = r.config?._slurm || {};
+      const slurm = r.config?.runs_slurm || r.config?._slurm || {};
       const cluster = slurm.cluster || r.config?.cluster || null;
       const jobId = slurm.job_id || r.config?.slurm_job_id || null;
       const sched = this.data.scheduler[cluster];

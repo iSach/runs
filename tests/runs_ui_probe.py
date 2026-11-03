@@ -19,15 +19,21 @@ with tempfile.TemporaryDirectory(prefix='runs-m0-probe-') as tmp:
     env = os.environ.copy()
     for key in ('TRACKIO_SPACE_ID', 'TRACKIO_FRONTEND_DIR', 'TRACKIO_SERVER_URL', 'TRACKIO_WRITE_TOKEN', 'TRACKIO_WEBHOOK_URL'):
         env.pop(key, None)
-    env.update(TRACKIO_DIR=tmp, BROWSER='/bin/true')
+    env.update(TRACKIO_DIR=tmp, BROWSER='/bin/true', TRACKIO_WRITE_TOKEN='synthetic-local-test-token')
     producer = """import trackio
 for n in (1, 2):
  trackio.init(project='m0-fixture',name='same-name',config={'synthetic':True,'seed':n},auto_log_cpu=False,auto_log_gpu=False)
  trackio.log({'train/loss':n,'val/loss':n+.1},step=n)
  if n == 1: trackio.alert('Synthetic warning','Probe only')
  trackio.finish()
+import os
+from agent.runs_init import runs_init
+os.environ.update(RUNS_CLUSTER='demo-cluster',SLURM_JOB_ID='741')
+runs_init(project='m0-fixture',name='agent-smoke',config={},total_steps=100,primary_metric='train/loss',auto_log_cpu=False,auto_log_gpu=False)
+trackio.log({'train/loss':0.5},step=1)
+trackio.finish()
 """
-    subprocess.run([sys.executable, '-c', producer], cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+    subprocess.run([sys.executable, '-c', producer], cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL, timeout=30)
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
@@ -46,6 +52,18 @@ for n in (1, 2):
             time.sleep(.1)
         else:
             raise RuntimeError('Trackio did not start')
+        fake_bin = Path(tmp) / 'fake-bin'
+        fake_bin.mkdir()
+        for name, body in [('squeue', "printf '741|RUNNING|None|00:01|1:00:00|2026-11-02T12:00:00\\n'"), ('sacct', ':')]:
+            path = fake_bin / name
+            path.write_text('#!/bin/sh\n' + body + '\n')
+            path.chmod(0o700)
+        agent_env = env.copy()
+        agent_env.update(PATH=str(fake_bin) + os.pathsep + env['PATH'], TRACKIO_DIR=str(Path(tmp) / 'agent-client'), TRACKIO_SERVER_URL=url, RUNS_CLUSTER='demo-cluster')
+        subprocess.run([sys.executable, str(ROOT / 'agent/runs_slurm_agent.py')], cwd=ROOT, env=agent_env, check=True, stdout=subprocess.DEVNULL, timeout=45)
+        with httpx.Client(base_url=url, timeout=5, trust_env=False) as client:
+            observed = client.post('/api/get_logs', json={'project':'_runs_sched','run':'demo-cluster'}).json()['data']
+            assert observed and observed[-1]['job/741/state'] == 2 and observed[-1]['agent/observed_unix'] > 0
         for name, payload in [
             ('get_all_projects', {}), ('get_runs_for_project', {'project': 'm0-fixture'}),
             ('get_run_summary', {'project': 'm0-fixture', 'run': 'same-name'}),
@@ -58,7 +76,8 @@ for n in (1, 2):
             response = subprocess.check_output(['curl', '--fail', '--silent', '--show-error', '--max-time', '5', '-H', 'Content-Type: application/json', '-d', json.dumps(payload), url + '/api/' + name], text=True, timeout=8)
             data = json.loads(response)['data']
             if name == 'get_runs_for_project':
-                assert len(data) == 2 and len({r['id'] for r in data}) == 2 and {r['name'] for r in data} == {'same-name'}
+                duplicate = [r for r in data if r['name'] == 'same-name']
+                assert len(duplicate) == 2 and len({r['id'] for r in duplicate}) == 2
             print(json.dumps({'endpoint': name, 'request': payload, 'data': data}, separators=(',', ':')))
         if not CHROME.exists():
             raise RuntimeError('Local Chromium is unavailable for the browser test')
@@ -106,7 +125,8 @@ for n in (1, 2):
             assert page.locator('.desktop-sidebar').is_visible()
             page.goto(url + '/', wait_until='networkidle')
             page.get_by_text('EXPERIMENT MONITOR').wait_for()
-            assert page.locator('.run-link').count() == 2
+            assert page.locator('.run-link').count() == 3
+            assert page.locator('.run-link[aria-label*="agent-smoke, RUN"]').count() == 1
             assert not errors, errors
             browser.close()
         print('PASS: CLI serves the frontend; phone-sized demo and live API probe render without page errors')

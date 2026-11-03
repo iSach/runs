@@ -1,0 +1,9 @@
+[Unit]
+Description=Observe Slurm jobs for the Runs dashboard
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Replace the paths with the cluster's verified installation locations.
+EnvironmentFile=%h/.config/runs-agent/agent.env
+ExecStart=%h/.local/share/runs-agent/venv/bin/python %h/.local/share/runs-agent/runs_slurm_agent.py

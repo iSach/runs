@@ -29,8 +29,8 @@ for (let i = 0; i < 16; i++) {
   });
   const config = {
     seed: i + 1, model: ['FNO', 'MACE', 'Downscaler'][p], learning_rate: .001,
-    _slurm: { cluster, job_id: jobId, node: `node-${String(i + 1).padStart(2, '0')}`, partition: 'gpu', gpus: '1' },
-    _runs: { total_steps: 100000, primary_metric: primary[p], primary_unit: ['%', 'meV/Å', 'K'][p] },
+    runs_slurm: { cluster, job_id: jobId, node: `node-${String(i + 1).padStart(2, '0')}`, partition: 'gpu', gpus: '1' },
+    runs_meta: { total_steps: 100000, primary_metric: primary[p], primary_unit: ['%', 'meV/Å', 'K'][p] },
   };
   data.projects[projects[p]].push({ id: `demo-${String(i + 1).padStart(2, '0')}`, name: `training-seed-${String(i + 1).padStart(2, '0')}`, created_at: new Date(snapshot - 86400000).toISOString(), config, logs });
   scheduler[cluster][`job/${jobId}/state`] = state;

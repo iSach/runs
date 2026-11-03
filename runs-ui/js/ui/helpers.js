@@ -1,7 +1,8 @@
 export function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 export function metricRows(run, name) { return run.logs.filter((row) => Number.isFinite(row[name])).map((row) => ({ step: row.step, value: row[name], timestamp: row.timestamp })); }
 export function selectedMetric(run, choice = 'val') {
-  const candidates = choice === 'train' ? ['train/loss', 'loss'] : choice === 'primary' ? [run.config?._runs?.primary_metric, 'val/loss', 'loss'] : ['val/loss', 'eval/loss', 'loss'];
+  const meta = run.config?.runs_meta || run.config?._runs;
+  const candidates = choice === 'train' ? ['train/loss', 'loss'] : choice === 'primary' ? [meta?.primary_metric, 'val/loss', 'loss'] : ['val/loss', 'eval/loss', 'loss'];
   return candidates.find((key) => key && run.logs.some((row) => Number.isFinite(row[key]))) || candidates.find(Boolean);
 }
 export function sparkline(rows, state) {

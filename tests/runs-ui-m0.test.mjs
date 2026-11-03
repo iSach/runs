@@ -24,7 +24,7 @@ test('demo metadata, metrics and run summary agree', async () => {
   const summary = await api.getRunSummary('fno-navier-stokes', run.name, run.id);
   const values = await api.getMetricValues('fno-navier-stokes', run.name, 'train/loss', run.id);
   const limited = await api.getMetricValues('fno-navier-stokes', run.name, 'train/loss', run.id, 2);
-  assert.equal(summary.config._slurm.job_id, configs[run.id]._slurm.job_id);
+  assert.equal(summary.config.runs_slurm.job_id, configs[run.id].runs_slurm.job_id);
   assert.equal(summary.last_step, values.at(-1).step);
   assert.deepEqual(limited, [values[0], values.at(-1)]);
   assert.ok((await api.getMetricsForRun('fno-navier-stokes', run.name, run.id)).includes('train/loss'));

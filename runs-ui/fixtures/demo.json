@@ -10,14 +10,14 @@
           "seed": 1,
           "model": "FNO",
           "learning_rate": 0.001,
-          "_slurm": {
+          "runs_slurm": {
             "cluster": "della",
             "job_id": "5318800",
             "node": "node-01",
             "partition": "gpu",
             "gpus": "1"
           },
-          "_runs": {
+          "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/rel_l2",
             "primary_unit": "%"
@@ -394,14 +394,14 @@
           "seed": 4,
           "model": "FNO",
           "learning_rate": 0.001,
-          "_slurm": {
+          "runs_slurm": {
             "cluster": "perlmutter",
             "job_id": "5318803",
             "node": "node-04",
             "partition": "gpu",
             "gpus": "1"
           },
-          "_runs": {
+          "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/rel_l2",
             "primary_unit": "%"
@@ -778,14 +778,14 @@
           "seed": 7,
           "model": "FNO",
           "learning_rate": 0.001,
-          "_slurm": {
+          "runs_slurm": {
             "cluster": "della",
             "job_id": "5318806",
             "node": "node-07",
             "partition": "gpu",
             "gpus": "1"
           },
-          "_runs": {
+          "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/rel_l2",
             "primary_unit": "%"
@@ -1162,14 +1162,14 @@
           "seed": 10,
           "model": "FNO",
           "learning_rate": 0.001,
-          "_slurm": {
+          "runs_slurm": {
             "cluster": "narval",
             "job_id": "5318809",
             "node": "node-10",
             "partition": "gpu",
             "gpus": "1"
           },
-          "_runs": {
+          "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/rel_l2",
             "primary_unit": "%"
@@ -1546,14 +1546,14 @@
           "seed": 13,
           "model": "FNO",
           "learning_rate": 0.001,
-          "_slurm": {
+          "runs_slurm": {
             "cluster": "della",
             "job_id": "5318812",
             "node": "node-13",
             "partition": "gpu",
             "gpus": "1"
           },
-          "_runs": {
+          "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/rel_l2",
             "primary_unit": "%"
@@ -1930,14 +1930,14 @@
           "seed": 16,
           "model": "FNO",
           "learning_rate": 0.001,
-          "_slurm": {
+          "runs_slurm": {
             "cluster": "perlmutter",
             "job_id": "5318815",
             "node": "node-16",
             "partition": "gpu",
             "gpus": "1"
           },
-          "_runs": {
+          "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/rel_l2",
             "primary_unit": "%"
@@ -2316,14 +2316,14 @@
           "seed": 2,
           "model": "MACE",
           "learning_rate": 0.001,
-          "_slurm": {
+          "runs_slurm": {
             "cluster": "perlmutter",
             "job_id": "5318801",
             "node": "node-02",
             "partition": "gpu",
             "gpus": "1"
           },
-          "_runs": {
+          "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/force_mae",
             "primary_unit": "meV/Å"
@@ -2700,14 +2700,14 @@
           "seed": 5,
           "model": "MACE",
           "learning_rate": 0.001,
-          "_slurm": {
+          "runs_slurm": {
             "cluster": "della",
             "job_id": "5318804",
             "node": "node-05",
             "partition": "gpu",
             "gpus": "1"
           },
-          "_runs": {
+          "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/force_mae",
             "primary_unit": "meV/Å"
@@ -3084,14 +3084,14 @@
           "seed": 8,
           "model": "MACE",
           "learning_rate": 0.001,
-          "_slurm": {
+          "runs_slurm": {
             "cluster": "perlmutter",
             "job_id": "5318807",
             "node": "node-08",
             "partition": "gpu",
             "gpus": "1"
           },
-          "_runs": {
+          "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/force_mae",
             "primary_unit": "meV/Å"
@@ -3468,14 +3468,14 @@
           "seed": 11,
           "model": "MACE",
           "learning_rate": 0.001,
-          "_slurm": {
+          "runs_slurm": {
             "cluster": "della",
             "job_id": "5318810",
             "node": "node-11",
             "partition": "gpu",
             "gpus": "1"
           },
-          "_runs": {
+          "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/force_mae",
             "primary_unit": "meV/Å"
@@ -3491,14 +3491,14 @@
           "seed": 14,
           "model": "MACE",
           "learning_rate": 0.001,
-          "_slurm": {
+          "runs_slurm": {
             "cluster": "perlmutter",
             "job_id": "5318813",
             "node": "node-14",
             "partition": "gpu",
             "gpus": "1"
           },
-          "_runs": {
+          "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/force_mae",
             "primary_unit": "meV/Å"
@@ -3877,14 +3877,14 @@
           "seed": 3,
           "model": "Downscaler",
           "learning_rate": 0.001,
-          "_slurm": {
+          "runs_slurm": {
             "cluster": "della",
             "job_id": "5318802",
             "node": "node-03",
             "partition": "gpu",
             "gpus": "1"
           },
-          "_runs": {
+          "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/crps",
             "primary_unit": "K"
@@ -4261,14 +4261,14 @@
           "seed": 6,
           "model": "Downscaler",
           "learning_rate": 0.001,
-          "_slurm": {
+          "runs_slurm": {
             "cluster": "perlmutter",
             "job_id": "5318805",
             "node": "node-06",
             "partition": "gpu",
             "gpus": "1"
           },
-          "_runs": {
+          "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/crps",
             "primary_unit": "K"
@@ -4645,14 +4645,14 @@
           "seed": 9,
           "model": "Downscaler",
           "learning_rate": 0.001,
-          "_slurm": {
+          "runs_slurm": {
             "cluster": "della",
             "job_id": "5318808",
             "node": "node-09",
             "partition": "gpu",
             "gpus": "1"
           },
-          "_runs": {
+          "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/crps",
             "primary_unit": "K"
@@ -5029,14 +5029,14 @@
           "seed": 12,
           "model": "Downscaler",
           "learning_rate": 0.001,
-          "_slurm": {
+          "runs_slurm": {
             "cluster": "perlmutter",
             "job_id": "5318811",
             "node": "node-12",
             "partition": "gpu",
             "gpus": "1"
           },
-          "_runs": {
+          "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/crps",
             "primary_unit": "K"
@@ -5052,14 +5052,14 @@
           "seed": 15,
           "model": "Downscaler",
           "learning_rate": 0.001,
-          "_slurm": {
+          "runs_slurm": {
             "cluster": "della",
             "job_id": "5318814",
             "node": "node-15",
             "partition": "gpu",
             "gpus": "1"
           },
-          "_runs": {
+          "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/crps",
             "primary_unit": "K"

@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""One-shot Slurm observation for Runs; schedule only after site approval.
+
+The observation timestamp is included explicitly because buffered metrics can
+reach Trackio much later than they were captured. This is not an offline spool.
+"""
+import argparse
+import datetime as dt
+import getpass
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+STATES = {'PENDING': 1, 'RUNNING': 2, 'COMPLETED': 3, 'FAILED': 4, 'TIMEOUT': 5,
+          'OUT_OF_MEMORY': 6, 'CANCELLED': 7, 'NODE_FAIL': 8, 'PREEMPTED': 9,
+          'SUSPENDED': 10, 'CONFIGURING': 11, 'COMPLETING': 12}
+REASONS = {'Priority': 1, 'Resources': 2, 'Dependency': 3, 'QOSMaxJobsPerUserLimit': 4, 'ReqNodeNotAvail': 5}
+JOB_ID = re.compile(r'^[0-9]+(?:_[0-9]+|_\[[0-9,%-]+\])?$')
+
+
+def duration(value):
+    value = value.strip()
+    if value in ('', 'Unknown', 'UNLIMITED', 'N/A', 'NOT_SET'):
+        return -1
+    days = 0
+    if '-' in value:
+        day, value = value.split('-', 1)
+        days = int(day)
+    fields = [int(part) for part in value.split(':')]
+    if len(fields) > 3:
+        raise ValueError('invalid Slurm duration')
+    result = 0
+    for part in fields:
+        result = result * 60 + part
+    return days * 86400 + result
+
+
+def submit_age(value, now):
+    if value in ('', 'Unknown', 'N/A', 'None'):
+        return -1
+    try:
+        # Naive Slurm timestamps are in the cluster's local timezone.
+        return max(0, int(now - dt.datetime.fromisoformat(value).timestamp()))
+    except ValueError:
+        return -1
+
+
+def normal_state(value):
+    return value.strip().split(' ', 1)[0].rstrip('+')
+
+
+def parse_sacct(text, now):
+    jobs = {}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        fields = line.split('|')
+        if len(fields) < 9:
+            raise ValueError('unexpected sacct row format')
+        job, state, exit_code, elapsed, limit, reason, submit, _start, _end = fields[:9]
+        state = normal_state(state)
+        if not JOB_ID.fullmatch(job) or state not in STATES:
+            continue
+        jobs[job] = {'state': STATES[state], 'reason': REASONS.get(reason, 99 if reason and reason not in ('None', 'Unknown') else 0),
+                     'elapsed_s': duration(elapsed), 'limit_s': duration(limit),
+                     'exit': int(exit_code.split(':', 1)[0]) if exit_code and exit_code.split(':', 1)[0].isdigit() else -1}
+        if state == 'PENDING':
+            jobs[job]['queued_s'] = submit_age(submit, now)
+    return jobs
+
+
+def parse_squeue(text, now):
+    jobs = {}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        fields = line.split('|')
+        if len(fields) != 6:
+            raise ValueError('unexpected squeue row format')
+        job, state, reason, elapsed, limit, submit = fields
+        state = normal_state(state)
+        if not JOB_ID.fullmatch(job) or state not in STATES:
+            continue
+        jobs[job] = {'state': STATES[state], 'reason': REASONS.get(reason, 99 if reason and reason not in ('None', 'Unknown') else 0),
+                     'elapsed_s': duration(elapsed), 'limit_s': duration(limit), 'exit': -1}
+        if state == 'PENDING':
+            jobs[job]['queued_s'] = submit_age(submit, now)
+    return jobs
+
+
+def observe(user, now=None, runner=subprocess.run):
+    now = time.time() if now is None else now
+    row = {'agent/heartbeat': 1, 'agent/version': 1, 'agent/observed_unix': now}
+    queries = [
+        ['squeue', '-u', user, '-h', '-o', '%i|%T|%r|%M|%l|%V'],
+        ['sacct', '-u', user, '-S', 'now-7days', '-n', '-P', '-X', '-o', 'JobIDRaw,State,ExitCode,Elapsed,Timelimit,Reason,Submit,Start,End'],
+    ]
+    try:
+        current = runner(queries[0], capture_output=True, text=True, timeout=8, check=True).stdout
+        history = runner(queries[1], capture_output=True, text=True, timeout=8, check=True).stdout
+        jobs = parse_sacct(history, now)
+        jobs.update(parse_squeue(current, now))
+        for job, values in jobs.items():
+            for key, value in values.items():
+                row[f'job/{job}/{key}'] = value
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        # Do not publish a partial job list as an authoritative observation.
+        print(f'Slurm collection failed: {type(exc).__name__}', file=sys.stderr)
+        row['agent/error'] = 1
+    return row
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--cluster', default=os.environ.get('RUNS_CLUSTER') or os.environ.get('SLURM_CLUSTER_NAME'))
+    parser.add_argument('--user', default=getpass.getuser())
+    parser.add_argument('--dry-run', action='store_true', help='Print the observation without importing Trackio or sending data')
+    args = parser.parse_args(argv)
+    if not args.cluster:
+        parser.error('set RUNS_CLUSTER or pass --cluster')
+    row = observe(args.user)
+    if args.dry_run:
+        print(json.dumps({'cluster': args.cluster, 'metrics': row}, sort_keys=True))
+    else:
+        server = os.environ.get('TRACKIO_SERVER_URL')
+        if not server:
+            parser.error('TRACKIO_SERVER_URL is required for upload')
+        os.environ.pop('TRACKIO_SPACE_ID', None)
+        import trackio
+        trackio.init(project='_runs_sched', name=args.cluster, resume='allow', server_url=server,
+                     auto_log_cpu=False, auto_log_gpu=False)
+        try:
+            trackio.log(row, step=int(row['agent/observed_unix']))
+        finally:
+            trackio.finish()
+    return 1 if row.get('agent/error') else 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

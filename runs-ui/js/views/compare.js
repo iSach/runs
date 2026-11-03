@@ -11,7 +11,7 @@ export function compareMetric(run, selected) {
 export function compareView(runs, params, picks) {
   const active = params.get('m') || 'loss';
   const mixed = new Set(runs.map((r) => r.project)).size > 1;
-  const allKeys = [...new Set(runs.flatMap((r) => Object.keys(r.config || {}).filter((key) => !key.startsWith('_'))))];
+  const allKeys = [...new Set(runs.flatMap((r) => Object.keys(r.config || {}).filter((key) => !key.startsWith('_') && !['runs_meta','runs_slurm'].includes(key))))];
   const sorted = allKeys.sort((a,b) => {
     const order = ['model','optim','sched','diff','loss','ema','data','precision','seed','git'];
     const rank = (s) => { const i = order.findIndex((key) => s.toLowerCase().includes(key)); return i < 0 ? 99 : i; };
