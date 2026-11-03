@@ -27,7 +27,13 @@ export class Store {
       const scheduler = {};
       await Promise.all(schedRecords.map(async (record) => {
         const logs = await this.api.getLogs('_runs_sched', record.name, record.id);
-        const latest = logs.at(-1);
+        // Buffered uploads can arrive out of order. Prefer the agent's own
+        // observation time, never the time at which Trackio received a row.
+        const latest = logs.reduce((best, row) => {
+          const observed = Number(row['agent/observed_unix']) || (this.demo ? Date.parse(row.timestamp) / 1000 : 0);
+          const previous = best ? Number(best['agent/observed_unix']) || (this.demo ? Date.parse(best.timestamp) / 1000 : 0) : -1;
+          return observed > previous ? row : best;
+        }, null);
         if (!latest) return;
         const observedAt = latest['agent/observed_unix'] ? latest['agent/observed_unix'] * 1000 : (this.demo ? latest.timestamp : null);
         scheduler[record.name] = { row: latest, observedAt, error: latest['agent/error'] === 1 };

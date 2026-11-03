@@ -70,6 +70,11 @@ for n in (1, 2):
             page.goto(url + '/?demo=1', wait_until='networkidle')
             page.get_by_text('DEMO · SYNTHETIC').wait_for()
             assert page.locator('.run-link').count() == 16
+            page.get_by_label('Change theme').click()
+            page.get_by_label('Change theme').click()
+            assert page.locator('html').get_attribute('data-theme') == 'dark'
+            page.get_by_label('Change row density').click()
+            assert page.locator('html').get_attribute('data-density') == 'comfy'
             page.get_by_role('button', name='STALE').click()
             assert page.locator('.run-link').count() == 1
             page.get_by_role('button', name='STALE').click()
@@ -97,6 +102,8 @@ for n in (1, 2):
             page.get_by_role('button', name='EXPAND ⤢').click()
             assert page.locator('.chart-expanded').is_visible()
             page.get_by_role('button', name='CLOSE ×').click()
+            page.set_viewport_size({'width': 1440, 'height': 900})
+            assert page.locator('.desktop-sidebar').is_visible()
             page.goto(url + '/', wait_until='networkidle')
             page.get_by_text('EXPERIMENT MONITOR').wait_for()
             assert page.locator('.run-link').count() == 2

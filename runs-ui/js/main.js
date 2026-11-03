@@ -15,7 +15,10 @@ const store = new Store(api, { demo, config });
 const root = document.getElementById('app');
 const seriesCache = new Map();
 function getCompare() { try { const saved = JSON.parse(localStorage.getItem('runs.compare')); return Array.isArray(saved) ? saved : []; } catch { return []; } }
-const state = { status: '', project: '', query: '', value: 'val', selecting: false, compare: getCompare() };
+function saved(key, fallback) { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
+const state = { status: '', project: '', query: '', value: 'val', selecting: false, compare: getCompare(), theme: saved('runs.theme','system'), density: saved('runs.density','compact') };
+function applyPreferences() { if (state.theme === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = state.theme; document.documentElement.dataset.density = state.density; }
+applyPreferences();
 function saveCompare() { try { localStorage.setItem('runs.compare', JSON.stringify(state.compare)); } catch { /* optional persistence */ } }
 function toggleCompare(key) {
   const existing = state.compare.findIndex((r) => r.key === key);
@@ -65,6 +68,10 @@ function drawCompareChart(runs, params) {
   const chosen = params.get('step');
   mountChart(host, { series: entries.map(({run,key,slot,entry}) => ({name:run.name, metric:key, slot, points:entry.points})), selectedStep: chosen === null ? null : Number(chosen), scale:params.get('y') || 'auto', range:Number(params.get('range') || 1), onSelect:(step) => setParams({step},false) });
 }
+function desktopLayout(runs) {
+  const content = root.innerHTML;
+  root.innerHTML = `<div class="desktop-layout"><aside class="desktop-sidebar">${overview(runs,state,store)}</aside><div class="desktop-content">${content}</div></div>`;
+}
 function render() {
   const r = route(), runs = store.models();
   const focused = document.activeElement?.id === 'search', position = focused ? document.activeElement.selectionStart : null;
@@ -76,6 +83,7 @@ function render() {
     if (!run) root.innerHTML = '<div class="empty"><a href="#/">‹ RUNS</a><p>Run not found in the current snapshot.</p></div>';
     else {
       root.innerHTML = runView(run, r.params, state.compare.some((item) => item.key === run.key));
+      desktopLayout(runs);
       root.querySelector('.chart-card').insertAdjacentHTML('afterbegin', '<div id="chart-notice" class="t-label"></div>');
       if (r.params.get('x') === '1') {
         const card = root.querySelector('.chart-card');
@@ -89,6 +97,7 @@ function render() {
     const selectedRuns = state.compare.map((pick) => runs.find((run) => run.key === pick.key)).filter(Boolean);
     if (!r.params.has('runs')) setParams({runs:compareLink()},false);
     root.innerHTML = compareView(selectedRuns, r.params, state.compare);
+    desktopLayout(runs);
     if (r.params.get('x') === '1') {
       const card = root.querySelector('.chart-card'); card.classList.add('chart-expanded');
       card.insertAdjacentHTML('afterbegin', `<div class="expanded-head"><strong>COMPARE · ${selectedRuns.length} RUNS</strong><button data-action="expand">CLOSE ×</button></div>`);
@@ -115,6 +124,8 @@ root.addEventListener('click', (event) => {
   if (action === 'toggle-config') setParams({ config: route().params.get('config') === 'all' ? null : 'all' });
   if (action === 'identical') setParams({ identical: route().params.get('identical') === '1' ? null : '1' });
   if (action === 'edit-compare') { state.selecting = true; location.hash = '#/'; }
+  if (action === 'theme') { state.theme = state.theme === 'system' ? 'light' : state.theme === 'light' ? 'dark' : 'system'; try { localStorage.setItem('runs.theme',state.theme); } catch {} applyPreferences(); render(); }
+  if (action === 'density') { state.density = state.density === 'compact' ? 'comfy' : 'compact'; try { localStorage.setItem('runs.density',state.density); } catch {} applyPreferences(); render(); }
 });
 root.addEventListener('input', (event) => { if (event.target.id === 'search') { state.query = event.target.value; render(); } });
 root.addEventListener('change', (event) => {
