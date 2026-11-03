@@ -36,20 +36,17 @@ export function verdictChip(run) {
 export function clusterStrip(runs, store) {
   const clusters = [...new Set([...Object.keys(store.data?.scheduler || {}), ...runs.map((r) => r.cluster).filter(Boolean)])];
   if (!clusters.length) return '';
-  return `<div class="cluster-system">${clusters.map((name) => {
+  return clusters.map((name) => {
     const clusterRuns = runs.filter((r) => r.cluster === name && (['run','stale'].includes(r.derived.state) || (!r.derived.schedulerFresh && r.jobId)));
-    const observed = store.data?.scheduler?.[name];
-    const at = observed ? timestamp(observed.observedAt) : null;
+    const observed = store.data?.scheduler?.[name], at = observed ? timestamp(observed.observedAt) : null;
     const now = store.offline || store.demo ? store.data.snapshotAt : Date.now();
     const lost = !observed || observed.error || at === null || now-at > (store.config.thresholds?.syncLostMin ?? 15)*60000;
     const cells = clusterRuns.flatMap((run) => { const row = lost ? null : latestSystem(run); return gpuIndices(run.systemLogs || []).map((i) => cell(row?.[`gpu/${i}/utilization`])); });
-    const samples = clusterRuns.map((run) => lost ? null : latestSystem(run)).filter(Boolean);
-    const means = samples.map(meanGpu).filter(Number.isFinite);
-    const power = samples.map((row) => row['gpu/total_power']).filter(Number.isFinite);
-    const memory = samples.flatMap((row) => gpuIndices([row]).map((i) => { const used=row[`gpu/${i}/allocated_memory`], total=row[`gpu/${i}/total_memory`]; return Number.isFinite(used) && Number.isFinite(total) && total > 0 ? 100*used/total : null; })).filter(Number.isFinite);
-    const avg = (values) => values.length ? values.reduce((a,b)=>a+b,0)/values.length : null;
-    return `<div><span>${lost ? `<i class="state-icon tx-unk" aria-hidden="true"></i> ${e(name)} NO DATA` : e(name)}</span><span class="cluster-cells">${cells.join('') || '<span class="system-cell tx-unk" title="No GPU data"></span>'}</span><span>${means.length ? `${formatValue(avg(means))}%` : '—'} · ${memory.length ? `${formatValue(avg(memory))}% mem` : '— mem'} · ${power.length ? `${formatValue(power.reduce((a,b)=>a+b,0)/1000)} kW` : '— kW'}</span></div>`;
-  }).join('')}</div>`;
+    const means = clusterRuns.map((run) => lost ? null : meanGpu(latestSystem(run))).filter(Number.isFinite);
+    const mean = means.length ? means.reduce((a,b) => a+b,0)/means.length : null;
+    const age = at === null ? 'unknown' : formatAge(at,now);
+    return `<span class="cluster-summary">${lost ? '<i class="state-icon tx-unk" aria-hidden="true"></i> ' : ''}${e(name)} ${lost ? 'NO DATA ' : ''}${e(age)} <span class="cluster-cells">${cells.join('') || '<span class="system-cell tx-unk" title="No GPU data"></span>'}</span> ${mean === null ? '—' : `${formatValue(mean)}%`}</span>`;
+  }).join(' · ');
 }
 export function systemCard(run) {
   const samples = run.systemLogs || [], latest = latestSystem(run), indices = gpuIndices(samples), verdict = run.system || {code:'UNKNOWN',reason:'No samples'};

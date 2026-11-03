@@ -10,6 +10,7 @@ a { color: inherit; text-decoration: none; }
 .top-line { display: flex; align-items: center; gap: 10px; }
 .top-line strong { font-size: 18px; letter-spacing: .06em; }
 .top-line span { font-size: 9px; color: var(--mute); flex: 1; }
+.top-line button { min-width: 40px; }
 .cluster-line { font-size: 9px; color: var(--mute); padding: 7px 0; }
 .fleet { display: flex; height: 12px; border: 1px solid var(--frame); }
 .controls { padding: 10px; }
@@ -33,6 +34,8 @@ a { color: inherit; text-decoration: none; }
 .run-link { flex: 1; min-width: 0; padding: 0 8px; font-size: 10px; }
 .run-name { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 11.5px; }
 .run-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.secondary-chips { display: contents; }
+.ledger-row .tx-bar { width: 6px; }
 .run-link strong { font-size: 11px; } .spark { width: 50px; height: 14px; }
 .ledger-row.selecting { height: 40px; }
 .pick { min-height: 40px; width: 40px; padding: 0; border: 0; }
@@ -171,3 +174,25 @@ a { color: inherit; text-decoration: none; }
 .config-table > .allocation { display: block; }
 .allocation-bar { position: relative; height: 14px; margin: 5px 0; border: 1px solid var(--frame); background: var(--hollow); }.allocation-used, .allocation-projected { position: absolute; top: 0; bottom: 0; }.allocation-used { left: 0; background: var(--ink); }.allocation-unknown { display: block; height: 100%; }
 .cost-period { display: flex !important; justify-content: flex-start !important; gap: 4px; }.cost-period button[aria-pressed="true"] { border-bottom: 3px solid var(--ink); }
+@media (max-width: 599px) {
+  .top { padding: 3px 8px; }
+  .top-line { gap: 5px; }
+  .cluster-line { display: flex; align-items: center; gap: 4px; overflow-x: auto; white-space: nowrap; padding: 2px 0; }
+  .cluster-summary { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+  .cluster-cells { max-width: 28px; overflow: hidden; }
+  .cluster-cells .system-cell { height: 10px; min-width: 5px; width: 5px; }
+  .cluster-summary .util-idle { background-image: none; }
+  .fleet { height: 7px; }
+  .controls { padding: 4px 8px 0; }
+  .filters { margin-top: 0; }.filters button { padding: 2px 1px; }
+  .control-row { margin-top: 0; align-items: center; letter-spacing: 0; }
+  .control-row label { white-space: nowrap; min-width: 0; }.control-row select { max-width: 26vw; }
+  .result-label { padding: 0; white-space: nowrap; }
+  .ledger-head { height: 16px; }.group-title { height: 16px; padding-top: 2px; }
+  .ledger-head, .run-link { grid-template-columns: minmax(15ch,1fr) 30px 42px 43px 40px; gap: 3px; }
+  .ledger:not(.value-gpu) .ledger-head > :nth-child(5), .ledger:not(.value-gpu) .gpu-bars { display: none; }
+  .ledger.value-gpu .ledger-head, .ledger.value-gpu .run-link { grid-template-columns: minmax(15ch,1fr) 30px 42px 43px 30px 40px; }
+  .ledger.value-gpu .util-strip, .spark { max-width: 40px; }
+  .run-name { min-width: 15ch; }.secondary-chips > :not(:first-child) { display: none; }
+}
+@media (pointer: coarse) { .ledger-row:active { background: var(--group); } }
