@@ -1,0 +1,8 @@
+main { max-width: 52rem; margin: auto; padding: 1rem; }
+h1 { font-size: 18px; letter-spacing: .06em; }
+h1 span { font-size: 10px; color: var(--mute); }
+h2 { font-size: 12px; letter-spacing: .06em; }
+section { margin: 1rem 0; padding: 1rem; border: 1px solid var(--frame); background: var(--panel); }
+ul { margin: 0; padding-left: 1.25rem; }
+li { padding: .25rem 0; }
+button { min-height: 40px; padding: 0 1rem; color: var(--ink); background: var(--panel); border: 1px solid var(--frame); cursor: pointer; font: inherit; }

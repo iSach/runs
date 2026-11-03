@@ -1,0 +1,49 @@
+// Deterministic fictional fixture; does not access Trackio or a cluster.
+import { writeFile } from 'node:fs/promises';
+
+const snapshot = Date.parse('2026-11-02T16:00:00Z');
+const projects = ['fno-navier-stokes', 'mace-qm9', 'era5-downscale'];
+const primary = ['val/rel_l2', 'val/force_mae', 'val/crps'];
+const clusters = ['della', 'perlmutter', 'narval'];
+const states = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 5, 6, 3, 3];
+const data = { generated_at: new Date(snapshot).toISOString(), projects: Object.fromEntries([...projects, '_runs_sched'].map((p) => [p, []])) };
+const scheduler = Object.fromEntries(clusters.map((name) => [name, { 'agent/heartbeat': 1, 'agent/version': 1 }]));
+
+for (let i = 0; i < 16; i++) {
+  const p = i % projects.length;
+  // One lost cluster and one deliberately stale run, plus 2 queued, 2 failed, 2 completed.
+  const cluster = i === 9 ? 'narval' : clusters[i % 2];
+  const jobId = String(5318800 + i);
+  const state = states[i];
+  const updated = snapshot - (i === 8 ? 47 : i === 9 ? 210 : state === 3 || state >= 5 ? 60 : 2) * 60000;
+  const count = state === 1 ? 0 : 40;
+  const logs = Array.from({ length: count }, (_, n) => {
+    const step = (n + 1) * 1000;
+    const loss = Math.exp(-n / 13) * (0.8 + i * .02) + .025 + i * .001;
+    return {
+      step, timestamp: new Date(updated - (count - n - 1) * 180000).toISOString(),
+      'train/loss': Number(loss.toFixed(6)), 'val/loss': Number((loss * 1.14 + .02).toFixed(6)),
+      [primary[p]]: Number((loss * .42).toFixed(6)), lr: Number((.001 * (1 - n / 50)).toFixed(7)),
+      grad_norm: Number((.12 + loss * .25).toFixed(5)),
+    };
+  });
+  const config = {
+    seed: i + 1, model: ['FNO', 'MACE', 'Downscaler'][p], learning_rate: .001,
+    _slurm: { cluster, job_id: jobId, node: `node-${String(i + 1).padStart(2, '0')}`, partition: 'gpu', gpus: '1' },
+    _runs: { total_steps: 100000, primary_metric: primary[p], primary_unit: ['%', 'meV/Å', 'K'][p] },
+  };
+  data.projects[projects[p]].push({ id: `demo-${String(i + 1).padStart(2, '0')}`, name: `training-seed-${String(i + 1).padStart(2, '0')}`, created_at: new Date(snapshot - 86400000).toISOString(), config, logs });
+  scheduler[cluster][`job/${jobId}/state`] = state;
+  scheduler[cluster][`job/${jobId}/reason`] = state === 1 ? 2 : 0;
+  scheduler[cluster][`job/${jobId}/elapsed_s`] = state === 1 ? 0 : 7200;
+  scheduler[cluster][`job/${jobId}/limit_s`] = 86400;
+  scheduler[cluster][`job/${jobId}/exit`] = state === 5 || state === 6 ? 1 : 0;
+  if (state === 1) scheduler[cluster][`job/${jobId}/queued_s`] = 900;
+}
+for (const cluster of clusters) {
+  const timestamp = new Date(snapshot - (cluster === 'narval' ? 180 : 1) * 60000).toISOString();
+  data.projects._runs_sched.push({ id: `scheduler-${cluster}`, name: cluster, created_at: timestamp, config: {}, logs: [{ step: 1, timestamp, ...scheduler[cluster] }] });
+}
+const output = new URL('../fixtures/demo.json', import.meta.url);
+await writeFile(output, `${JSON.stringify(data, null, 2)}\n`);
+console.log(`Wrote 16 deterministic synthetic runs to ${output.pathname}`);

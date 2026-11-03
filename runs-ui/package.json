@@ -1,0 +1,1 @@
+{"private":true,"type":"module","scripts":{"fixtures":"node scripts/generate-demo.mjs","test":"node --test ../tests/runs-ui-m0.test.mjs"}}
