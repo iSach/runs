@@ -5,6 +5,7 @@ import { runView, metricChoices } from './views/run.js';
 import { compareView, compareMetric } from './views/compare.js';
 import { mountChart, ema } from './ui/chart.js';
 import { reconcileMetric } from './derive.js';
+import { checkpoints, childrenOf, lineageOf, parentOf, runMeta } from './lineage.js';
 import { metricRows, escapeHtml as e } from './ui/helpers.js';
 import { route } from './router.js';
 
@@ -64,10 +65,14 @@ function showSeriesSettings(entries, params) {
   const hidden = new Set((params.get('hidden') || '').split(',').filter(Boolean).map(Number));
   settings.insertAdjacentHTML('beforeend', `<div>SHOW ${entries.map(({run,key,slot}) => `<button data-series="${slot}" aria-pressed="${!hidden.has(slot)}">${hidden.has(slot) ? '□' : '■'} ${e(run?.name || key)}</button>`).join('')}</div>`);
 }
-function drawRunChart(run, params) {
+function drawRunChart(run, params, allRuns) {
   const choices = metricChoices(run), selected = choices.find((m) => m.id === params.get('m')) || choices[0];
+  const useLineage = params.get('lineage') === '1';
+  const family = useLineage ? lineageOf(run,allRuns) : [];
+  const root = family[0], forkSteps = family.slice(1).map((item) => runMeta(item).parent?.step).filter(Number.isFinite);
+  const forkStep = parentOf(run,allRuns) ? runMeta(run).parent?.step : childrenOf(run,allRuns)[0] ? runMeta(childrenOf(run,allRuns)[0]).parent?.step : null;
   const keys = selected.id === 'loss' ? [...new Set([selected.key, run.logs.some((row) => Number.isFinite(row['train/loss'])) ? 'train/loss' : null].filter(Boolean))] : [selected.key];
-  const entries = keys.map((key, i) => ({ key, slot: i, entry: requestSeries(run, key) }));
+  const entries = useLineage ? family.map((member,slot) => { const key = (metricChoices(member).find((item) => item.id === selected.id) || metricChoices(member)[0]).key; return {run:member,key,slot,entry:requestSeries(member,key)}; }) : keys.map((key, i) => ({ key, slot: i, entry: requestSeries(run, key) }));
   const host = document.getElementById('chart-host');
   if (!host) return;
   const notice = document.getElementById('chart-notice');
@@ -75,7 +80,8 @@ function drawRunChart(run, params) {
   const chosen = params.get('step');
   showSeriesSettings(entries, params);
   const showSuperseded = params.get('ghost') === '1' || (params.get('ghost') === null && matchMedia('(min-width: 1024px)').matches);
-  mountChart(host, { series: chartSeries(entries, params), selectedStep: chosen === null ? null : Number(chosen), scale: params.get('y') || 'auto', range: Number(params.get('range') || 1), showSuperseded, onSelect: (step) => setParams({step}, false) });
+  const series = chartSeries(entries, params).map((item) => useLineage && root && item.slot === 0 && forkSteps.length ? {...item,points:item.points.filter((p) => p.step <= Math.max(...forkSteps))} : item);
+  mountChart(host, { series, selectedStep: chosen === null ? null : Number(chosen), scale: params.get('y') || 'auto', range: Number(params.get('range') || 1), showSuperseded, checkpointSteps:checkpoints(run.logs).points.map((p) => p.step), resumedSteps:(run.history?.attempts || []).map((a) => a.resumeStep).filter(Number.isFinite), forkStep:useLineage ? forkStep : null, onSelect: (step) => setParams({step}, false) });
 }
 function drawCompareChart(runs, params) {
   const selected = params.get('m') || 'loss';
@@ -105,7 +111,7 @@ function render() {
     const run = runs.find((item) => item.project === r.parts[1] && (r.params.get('id') ? item.id === r.params.get('id') : item.name === r.parts[2]));
     if (!run) root.innerHTML = '<div class="empty"><a href="#/">‹ RUNS</a><p>Run not found in the current snapshot.</p></div>';
     else {
-      root.innerHTML = runView(run, r.params, state.compare.some((item) => item.key === run.key));
+      root.innerHTML = runView(run, r.params, state.compare.some((item) => item.key === run.key), runs);
       addOfflineBanner();
       desktopLayout(runs);
       root.querySelector('.chart-card').insertAdjacentHTML('afterbegin', '<div id="chart-notice" class="t-label"></div>');
@@ -115,7 +121,7 @@ function render() {
         card.insertAdjacentHTML('afterbegin', `<div class="expanded-head"><strong>${e(run.name)}</strong><button data-action="expand">CLOSE ×</button></div>`);
         card.insertAdjacentHTML('beforeend', `<div class="settings"><label>RANGE <select id="chart-range"><option value="1">ALL</option><option value="0.5" ${r.params.get('range') === '0.5' ? 'selected' : ''}>LAST 50%</option><option value="0.2" ${r.params.get('range') === '0.2' ? 'selected' : ''}>LAST 20%</option></select></label><label>Y AXIS <select id="chart-scale"><option value="auto">AUTO</option><option value="lin" ${r.params.get('y') === 'lin' ? 'selected' : ''}>LINEAR</option><option value="log" ${r.params.get('y') === 'log' ? 'selected' : ''}>LOG</option></select></label></div>`);
       }
-      drawRunChart(run, r.params);
+      drawRunChart(run, r.params, runs);
     }
   } else if (r.parts[0] === 'compare') {
     const selectedRuns = state.compare.map((pick) => runs.find((run) => run.key === pick.key)).filter(Boolean);
@@ -150,6 +156,12 @@ root.addEventListener('click', (event) => {
   if (action === 'toggle-config') setParams({ config: route().params.get('config') === 'all' ? null : 'all' });
   if (action === 'smooth') setParams({ smooth: route().params.get('smooth') === '1' ? null : '1' });
   if (action === 'superseded') { const current = route().params.get('ghost'); const shown = current === '1' || (current === null && matchMedia('(min-width: 1024px)').matches); setParams({ ghost:shown ? '0' : '1' }); }
+  if (action === 'lineage') setParams({lineage:route().params.get('lineage') === '1' ? null : '1'});
+  if (action === 'lineage-compare') {
+    const r = route(), runs = store.models(), current = runs.find((item) => item.project === r.parts[1] && item.id === r.params.get('id'));
+    if (current) { state.compare = lineageOf(current,runs).map((item,slot) => ({key:item.key,slot})); saveCompare(); const p = new URLSearchParams({runs:compareLink()}); if (r.params.has('step')) p.set('step',r.params.get('step')); if (r.params.has('m')) p.set('m',r.params.get('m')); location.hash = `#/compare?${p}`; }
+  }
+  if (action === 'copy-resume') { const button = event.target.closest('[data-command]'), status = document.getElementById('copy-status'); if (!navigator.clipboard) { if (status) status.textContent = ' Copy unavailable'; } else navigator.clipboard.writeText(button.dataset.command).then(() => { if (status) status.textContent = ' Copied'; }).catch(() => { if (status) status.textContent = ' Copy unavailable'; }); }
   const seriesToggle = event.target.closest('[data-series]');
   if (seriesToggle) { const hidden = new Set((route().params.get('hidden') || '').split(',').filter(Boolean)); const slot = seriesToggle.dataset.series; if (hidden.has(slot)) hidden.delete(slot); else hidden.add(slot); setParams({hidden:[...hidden].join(',') || null}); }
   if (action === 'identical') setParams({ identical: route().params.get('identical') === '1' ? null : '1' });

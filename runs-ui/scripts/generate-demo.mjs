@@ -36,12 +36,20 @@ for (let i = 0; i < 16; i++) {
     const resumed = logs.slice(-10).map((row,n) => ({...row, timestamp:new Date(resumedAt + (n + 1) * 180000).toISOString(), 'train/loss':Number((row['train/loss'] * .92).toFixed(6)), 'val/loss':Number((row['val/loss'] * .92).toFixed(6))}));
     logs.unshift({step:0,timestamp:new Date(firstAt).toISOString(),'_event/attempt':1,'_attempt/job_id':5318799,'_attempt/resume_step':0});
     logs.push({step:30000,timestamp:new Date(resumedAt).toISOString(),'_event/attempt':1,'_attempt/job_id':5318800,'_attempt/resume_step':30000}, ...resumed);
+    for (const step of [10000,20000,30000]) {
+      const source = logs.find((row) => row.step === step && Number.isFinite(row['train/loss']));
+      logs.push({step,timestamp:new Date(Date.parse(source.timestamp)+1000).toISOString(),'_event/ckpt':1,'_ckpt/bytes':1048576});
+    }
+    logs.sort((a,b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
   }
+  if (i === 3) for (const row of logs) row.step += 30000;
   const config = {
     seed: i + 1, model: ['FNO', 'MACE', 'Downscaler'][p], learning_rate: .001,
     runs_slurm: { cluster, job_id: jobId, node: `node-${String(i + 1).padStart(2, '0')}`, partition: 'gpu', gpus: '1' },
     runs_meta: { total_steps: 100000, primary_metric: primary[p], primary_unit: ['%', 'meV/Å', 'K'][p] },
   };
+  if (i === 0) Object.assign(config.runs_meta, {ckpt_dir:'/synthetic/checkpoints',ckpt_path_template:'/synthetic/checkpoints/step-{step}.pt',resume_cmd:'train --resume {ckpt} --step {step}'});
+  if (i === 3) config.runs_meta.parent = {project:projects[0],run:'training-seed-01',id:'demo-01',step:30000};
   data.projects[projects[p]].push({ id: `demo-${String(i + 1).padStart(2, '0')}`, name: `training-seed-${String(i + 1).padStart(2, '0')}`, created_at: new Date(snapshot - 86400000).toISOString(), config, logs });
   scheduler[cluster][`job/${jobId}/state`] = state;
   scheduler[cluster][`job/${jobId}/reason`] = state === 1 ? 2 : 0;

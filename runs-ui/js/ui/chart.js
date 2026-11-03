@@ -58,7 +58,7 @@ export function niceTicks(min, max, log = false) {
 function htmlMarker(slot, x, y) { return `<span class="plot-marker plot-marker-${slot}" style="left:${x / 10}%;top:${y / 10}%" aria-hidden="true"></span>`; }
 
 /** Create one chart. Calling destroy removes its event listeners and DOM. */
-export function mountChart(host, { series = [], selectedStep = null, onSelect = () => {}, scale = 'auto', range = 1, showSuperseded = false } = {}) {
+export function mountChart(host, { series = [], selectedStep = null, onSelect = () => {}, scale = 'auto', range = 1, showSuperseded = false, checkpointSteps = [], resumedSteps = [], forkStep = null } = {}) {
   if (![1, .5, .2].includes(range)) range = 1;
   const clean = series.map((s, i) => ({ ...s, slot: s.slot ?? i, points: s.points.filter((p) => Number.isFinite(p.step) && Number.isFinite(p.value)).slice().sort((a,b) => a.step-b.step) }));
   let pin = Number.isFinite(selectedStep) ? selectedStep : null, hover = null, gesture = null;
@@ -104,14 +104,16 @@ export function mountChart(host, { series = [], selectedStep = null, onSelect = 
     }
     return [...groups.values()].map((group) => `<path d="${lttb(group.sort((a,b) => a.step-b.step)).map((p,i) => `${i ? 'L' : 'M'}${x(p.step).toFixed(2)} ${y(p.value).toFixed(2)}`).join(' ')}" class="chart-ghost"/>`).join('');
   }).join('') : '';
+  const checkpointMarkers = checkpointSteps.filter((step) => Number.isFinite(step) && step >= minStep && step <= maxStep).map((step) => `<span class="checkpoint-marker${resumedSteps.includes(step) ? ' resumed' : ''}" style="left:${x(step)/10}%" aria-label="Checkpoint at step ${e(formatStep(step))}">▼</span>`).join('');
+  const forkLine = Number.isFinite(forkStep) && forkStep >= minStep && forkStep <= maxStep ? `<path d="M${x(forkStep)} 0V1000" class="chart-fork"/>` : '';
   plot.classList.toggle('hatch', !all.length);
   xAxis.textContent = !all.length ? 'NO STEPS YET' : log && !valid.length ? 'NO POSITIVE VALUES FOR LOG SCALE' : `${formatStep(minStep)}                                      ${formatStep(maxStep)}`;
   function draw() {
     const selected = hover ?? pin;
     const selection = selected == null || selected < minStep || selected > maxStep ? '' : `<path d="M${x(selected)} 0V1000" class="chart-selection"/>`;
     const selectionMarkers = selected == null ? '' : visible.map((s) => { const idx = nearestIndex(s.points, selected); const p = s.points[idx]; return p && selected >= s.points[0].step && selected <= s.points.at(-1).step && (!log || p.value > 0) ? htmlMarker(s.slot, x(p.step), y(p.value)) : ''; }).join('');
-    svg.innerHTML = hatch + ghostBand + grid + ghostPaths + paths + selection;
-    markers.innerHTML = endMarkers + selectionMarkers;
+    svg.innerHTML = hatch + ghostBand + grid + ghostPaths + paths + forkLine + selection;
+    markers.innerHTML = endMarkers + selectionMarkers + checkpointMarkers + (forkLine ? `<span class="fork-label" style="left:${x(forkStep)/10}%">FORK @${e(formatStep(forkStep))}</span>` : '');
     const comparable = clean.length > 1 && clean.every((s) => s.metric === clean[0].metric && (s.unit || '') === (clean[0].unit || '')) && !/^(lr|learning.rate)$/i.test(clean[0].metric || '');
     const candidateValues = comparable ? clean.map((s) => { const idx = selected == null ? s.points.length - 1 : nearestIndex(s.points, selected); return selected != null && s.points.length && (selected > s.points.at(-1).step || selected < s.points[0].step) ? null : s.points[idx]?.value; }).filter(Number.isFinite) : [];
     const minimum = candidateValues.length > 1 ? Math.min(...candidateValues) : null;

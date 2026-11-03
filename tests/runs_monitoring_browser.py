@@ -28,6 +28,8 @@ try:
             page.goto(f'http://127.0.0.1:{server.server_port}/?demo=1#/run/fno-navier-stokes/training-seed-01?id=demo-01', wait_until='networkidle')
             page.get_by_text('JOBS · 2 OBSERVED ATTEMPTS').wait_for()
             page.locator('.chart-plot').wait_for()
+            assert page.locator('.checkpoint-marker').count() == 3
+            page.get_by_text('last @30k', exact=False).wait_for()
             page.get_by_role('button', name='□ SUPERSEDED').click()
             page.locator('.chart-ghost').first.wait_for()
             plot = page.locator('.chart-plot')
@@ -37,10 +39,19 @@ try:
             page.get_by_text('attempt 1 · superseded', exact=False).first.wait_for()
             page.get_by_role('button', name='EXPAND ⤢').click()
             page.locator('.chart-expanded .chart-ghost').first.wait_for()
+            page.get_by_role('button', name='CLOSE ×').click()
+            page.get_by_role('button', name='□ LINEAGE').click()
+            page.locator('.chart-fork').wait_for(state='attached')
+            page.get_by_role('button', name='COMPARE LINEAGE').click()
+            page.get_by_text('COMPARE · 2 RUNS').wait_for()
+            page.goto(f'http://127.0.0.1:{server.server_port}/?demo=1#/', wait_until='networkidle')
+            page.get_by_label('Search runs').fill('training-seed-04')
+            assert page.locator('.run-link').count() == 2
+            assert page.locator('.row-context').count() == 1
             assert not errors, errors
         finally:
             browser.close()
-    print('PASS: resumed run shows attempts, superseded curve and readout, including expanded view')
+    print('PASS: attempts, ghost curves, checkpoints, lineage comparison and ancestor-aware search')
 finally:
     server.shutdown()
     server.server_close()

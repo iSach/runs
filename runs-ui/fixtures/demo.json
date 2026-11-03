@@ -20,7 +20,10 @@
           "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/rel_l2",
-            "primary_unit": "%"
+            "primary_unit": "%",
+            "ckpt_dir": "/synthetic/checkpoints",
+            "ckpt_path_template": "/synthetic/checkpoints/step-{step}.pt",
+            "resume_cmd": "train --resume {ckpt} --step {step}"
           }
         },
         "logs": [
@@ -122,6 +125,12 @@
             "grad_norm": 0.22633
           },
           {
+            "step": 10000,
+            "timestamp": "2026-11-02T13:55:01.000Z",
+            "_event/ckpt": 1,
+            "_ckpt/bytes": 1048576
+          },
+          {
             "step": 11000,
             "timestamp": "2026-11-02T13:58:00.000Z",
             "train/loss": 0.395695,
@@ -212,6 +221,12 @@
             "grad_norm": 0.17263
           },
           {
+            "step": 20000,
+            "timestamp": "2026-11-02T14:25:01.000Z",
+            "_event/ckpt": 1,
+            "_ckpt/bytes": 1048576
+          },
+          {
             "step": 21000,
             "timestamp": "2026-11-02T14:28:00.000Z",
             "train/loss": 0.196769,
@@ -300,6 +315,12 @@
             "val/rel_l2": 0.046602,
             "lr": 0.00042,
             "grad_norm": 0.14774
+          },
+          {
+            "step": 30000,
+            "timestamp": "2026-11-02T14:55:01.000Z",
+            "_event/ckpt": 1,
+            "_ckpt/bytes": 1048576
           },
           {
             "step": 31000,
@@ -508,12 +529,18 @@
           "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/rel_l2",
-            "primary_unit": "%"
+            "primary_unit": "%",
+            "parent": {
+              "project": "fno-navier-stokes",
+              "run": "training-seed-01",
+              "id": "demo-01",
+              "step": 30000
+            }
           }
         },
         "logs": [
           {
-            "step": 1000,
+            "step": 31000,
             "timestamp": "2026-11-02T14:01:00.000Z",
             "train/loss": 0.888,
             "val/loss": 1.03232,
@@ -522,7 +549,7 @@
             "grad_norm": 0.342
           },
           {
-            "step": 2000,
+            "step": 32000,
             "timestamp": "2026-11-02T14:04:00.000Z",
             "train/loss": 0.824327,
             "val/loss": 0.959732,
@@ -531,7 +558,7 @@
             "grad_norm": 0.32608
           },
           {
-            "step": 3000,
+            "step": 33000,
             "timestamp": "2026-11-02T14:07:00.000Z",
             "train/loss": 0.765367,
             "val/loss": 0.892519,
@@ -540,7 +567,7 @@
             "grad_norm": 0.31134
           },
           {
-            "step": 4000,
+            "step": 34000,
             "timestamp": "2026-11-02T14:10:00.000Z",
             "train/loss": 0.710773,
             "val/loss": 0.830282,
@@ -549,7 +576,7 @@
             "grad_norm": 0.29769
           },
           {
-            "step": 5000,
+            "step": 35000,
             "timestamp": "2026-11-02T14:13:00.000Z",
             "train/loss": 0.660222,
             "val/loss": 0.772653,
@@ -558,7 +585,7 @@
             "grad_norm": 0.28506
           },
           {
-            "step": 6000,
+            "step": 36000,
             "timestamp": "2026-11-02T14:16:00.000Z",
             "train/loss": 0.613413,
             "val/loss": 0.71929,
@@ -567,7 +594,7 @@
             "grad_norm": 0.27335
           },
           {
-            "step": 7000,
+            "step": 37000,
             "timestamp": "2026-11-02T14:19:00.000Z",
             "train/loss": 0.570069,
             "val/loss": 0.669879,
@@ -576,7 +603,7 @@
             "grad_norm": 0.26252
           },
           {
-            "step": 8000,
+            "step": 38000,
             "timestamp": "2026-11-02T14:22:00.000Z",
             "train/loss": 0.529935,
             "val/loss": 0.624126,
@@ -585,7 +612,7 @@
             "grad_norm": 0.25248
           },
           {
-            "step": 9000,
+            "step": 39000,
             "timestamp": "2026-11-02T14:25:00.000Z",
             "train/loss": 0.492772,
             "val/loss": 0.581761,
@@ -594,7 +621,7 @@
             "grad_norm": 0.24319
           },
           {
-            "step": 10000,
+            "step": 40000,
             "timestamp": "2026-11-02T14:28:00.000Z",
             "train/loss": 0.458361,
             "val/loss": 0.542532,
@@ -603,7 +630,7 @@
             "grad_norm": 0.23459
           },
           {
-            "step": 11000,
+            "step": 41000,
             "timestamp": "2026-11-02T14:31:00.000Z",
             "train/loss": 0.426498,
             "val/loss": 0.506207,
@@ -612,7 +639,7 @@
             "grad_norm": 0.22662
           },
           {
-            "step": 12000,
+            "step": 42000,
             "timestamp": "2026-11-02T14:34:00.000Z",
             "train/loss": 0.396993,
             "val/loss": 0.472572,
@@ -621,7 +648,7 @@
             "grad_norm": 0.21925
           },
           {
-            "step": 13000,
+            "step": 43000,
             "timestamp": "2026-11-02T14:37:00.000Z",
             "train/loss": 0.369673,
             "val/loss": 0.441428,
@@ -630,7 +657,7 @@
             "grad_norm": 0.21242
           },
           {
-            "step": 14000,
+            "step": 44000,
             "timestamp": "2026-11-02T14:40:00.000Z",
             "train/loss": 0.344376,
             "val/loss": 0.412589,
@@ -639,7 +666,7 @@
             "grad_norm": 0.20609
           },
           {
-            "step": 15000,
+            "step": 45000,
             "timestamp": "2026-11-02T14:43:00.000Z",
             "train/loss": 0.320952,
             "val/loss": 0.385885,
@@ -648,7 +675,7 @@
             "grad_norm": 0.20024
           },
           {
-            "step": 16000,
+            "step": 46000,
             "timestamp": "2026-11-02T14:46:00.000Z",
             "train/loss": 0.299262,
             "val/loss": 0.361159,
@@ -657,7 +684,7 @@
             "grad_norm": 0.19482
           },
           {
-            "step": 17000,
+            "step": 47000,
             "timestamp": "2026-11-02T14:49:00.000Z",
             "train/loss": 0.279178,
             "val/loss": 0.338263,
@@ -666,7 +693,7 @@
             "grad_norm": 0.18979
           },
           {
-            "step": 18000,
+            "step": 48000,
             "timestamp": "2026-11-02T14:52:00.000Z",
             "train/loss": 0.260581,
             "val/loss": 0.317063,
@@ -675,7 +702,7 @@
             "grad_norm": 0.18515
           },
           {
-            "step": 19000,
+            "step": 49000,
             "timestamp": "2026-11-02T14:55:00.000Z",
             "train/loss": 0.243361,
             "val/loss": 0.297432,
@@ -684,7 +711,7 @@
             "grad_norm": 0.18084
           },
           {
-            "step": 20000,
+            "step": 50000,
             "timestamp": "2026-11-02T14:58:00.000Z",
             "train/loss": 0.227416,
             "val/loss": 0.279254,
@@ -693,7 +720,7 @@
             "grad_norm": 0.17685
           },
           {
-            "step": 21000,
+            "step": 51000,
             "timestamp": "2026-11-02T15:01:00.000Z",
             "train/loss": 0.212652,
             "val/loss": 0.262423,
@@ -702,7 +729,7 @@
             "grad_norm": 0.17316
           },
           {
-            "step": 22000,
+            "step": 52000,
             "timestamp": "2026-11-02T15:04:00.000Z",
             "train/loss": 0.19898,
             "val/loss": 0.246837,
@@ -711,7 +738,7 @@
             "grad_norm": 0.16975
           },
           {
-            "step": 23000,
+            "step": 53000,
             "timestamp": "2026-11-02T15:07:00.000Z",
             "train/loss": 0.186321,
             "val/loss": 0.232406,
@@ -720,7 +747,7 @@
             "grad_norm": 0.16658
           },
           {
-            "step": 24000,
+            "step": 54000,
             "timestamp": "2026-11-02T15:10:00.000Z",
             "train/loss": 0.174599,
             "val/loss": 0.219043,
@@ -729,7 +756,7 @@
             "grad_norm": 0.16365
           },
           {
-            "step": 25000,
+            "step": 55000,
             "timestamp": "2026-11-02T15:13:00.000Z",
             "train/loss": 0.163745,
             "val/loss": 0.206669,
@@ -738,7 +765,7 @@
             "grad_norm": 0.16094
           },
           {
-            "step": 26000,
+            "step": 56000,
             "timestamp": "2026-11-02T15:16:00.000Z",
             "train/loss": 0.153695,
             "val/loss": 0.195212,
@@ -747,7 +774,7 @@
             "grad_norm": 0.15842
           },
           {
-            "step": 27000,
+            "step": 57000,
             "timestamp": "2026-11-02T15:19:00.000Z",
             "train/loss": 0.144388,
             "val/loss": 0.184603,
@@ -756,7 +783,7 @@
             "grad_norm": 0.1561
           },
           {
-            "step": 28000,
+            "step": 58000,
             "timestamp": "2026-11-02T15:22:00.000Z",
             "train/loss": 0.135771,
             "val/loss": 0.174779,
@@ -765,7 +792,7 @@
             "grad_norm": 0.15394
           },
           {
-            "step": 29000,
+            "step": 59000,
             "timestamp": "2026-11-02T15:25:00.000Z",
             "train/loss": 0.127792,
             "val/loss": 0.165683,
@@ -774,7 +801,7 @@
             "grad_norm": 0.15195
           },
           {
-            "step": 30000,
+            "step": 60000,
             "timestamp": "2026-11-02T15:28:00.000Z",
             "train/loss": 0.120403,
             "val/loss": 0.15726,
@@ -783,7 +810,7 @@
             "grad_norm": 0.1501
           },
           {
-            "step": 31000,
+            "step": 61000,
             "timestamp": "2026-11-02T15:31:00.000Z",
             "train/loss": 0.113562,
             "val/loss": 0.149461,
@@ -792,7 +819,7 @@
             "grad_norm": 0.14839
           },
           {
-            "step": 32000,
+            "step": 62000,
             "timestamp": "2026-11-02T15:34:00.000Z",
             "train/loss": 0.107227,
             "val/loss": 0.142239,
@@ -801,7 +828,7 @@
             "grad_norm": 0.14681
           },
           {
-            "step": 33000,
+            "step": 63000,
             "timestamp": "2026-11-02T15:37:00.000Z",
             "train/loss": 0.101361,
             "val/loss": 0.135552,
@@ -810,7 +837,7 @@
             "grad_norm": 0.14534
           },
           {
-            "step": 34000,
+            "step": 64000,
             "timestamp": "2026-11-02T15:40:00.000Z",
             "train/loss": 0.09593,
             "val/loss": 0.12936,
@@ -819,7 +846,7 @@
             "grad_norm": 0.14398
           },
           {
-            "step": 35000,
+            "step": 65000,
             "timestamp": "2026-11-02T15:43:00.000Z",
             "train/loss": 0.0909,
             "val/loss": 0.123626,
@@ -828,7 +855,7 @@
             "grad_norm": 0.14273
           },
           {
-            "step": 36000,
+            "step": 66000,
             "timestamp": "2026-11-02T15:46:00.000Z",
             "train/loss": 0.086243,
             "val/loss": 0.118317,
@@ -837,7 +864,7 @@
             "grad_norm": 0.14156
           },
           {
-            "step": 37000,
+            "step": 67000,
             "timestamp": "2026-11-02T15:49:00.000Z",
             "train/loss": 0.081931,
             "val/loss": 0.113401,
@@ -846,7 +873,7 @@
             "grad_norm": 0.14048
           },
           {
-            "step": 38000,
+            "step": 68000,
             "timestamp": "2026-11-02T15:52:00.000Z",
             "train/loss": 0.077938,
             "val/loss": 0.108849,
@@ -855,7 +882,7 @@
             "grad_norm": 0.13948
           },
           {
-            "step": 39000,
+            "step": 69000,
             "timestamp": "2026-11-02T15:55:00.000Z",
             "train/loss": 0.07424,
             "val/loss": 0.104634,
@@ -864,7 +891,7 @@
             "grad_norm": 0.13856
           },
           {
-            "step": 40000,
+            "step": 70000,
             "timestamp": "2026-11-02T15:58:00.000Z",
             "train/loss": 0.070817,
             "val/loss": 0.100731,

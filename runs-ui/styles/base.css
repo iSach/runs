@@ -57,6 +57,12 @@ a { color: inherit; text-decoration: none; }
 .chart-grid { fill: none; stroke: var(--rule2); stroke-width: 1; stroke-dasharray: 1 3; vector-effect: non-scaling-stroke; }
 .chart-selection { fill: none; stroke: var(--sel); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .chart-ghost { fill: none; stroke: var(--mute); stroke-width: 1.2; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.chart-fork { fill: none; stroke: var(--mute); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.checkpoint-marker { position: absolute; bottom: -8px; transform: translateX(-50%); color: var(--ink); font-size: 8px; }
+.checkpoint-marker.resumed { color: var(--sel); }
+.fork-label { position: absolute; top: 0; transform: translateX(-50%); background: var(--panel); color: var(--mute); font-size: 9px; white-space: nowrap; }
+.fork-branch { color: var(--mute); }.chip-fork { color: var(--mute); outline: 1px solid var(--rule); outline-offset: -1px; }
+.row-context .run-name { opacity: .65; }
 .superseded-value { color: var(--mute); font-size: 10px; padding: 3px 0 0 38px; }
 .marker { vector-effect: non-scaling-stroke; stroke-width: 1.5; }
 .marker.ls-0 { fill: var(--series-0); } .marker.ls-1 { fill: var(--series-1); } .marker.ls-2 { fill: var(--series-2); } .marker.ls-3 { fill: var(--hollow); }
