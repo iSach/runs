@@ -64,6 +64,8 @@ trackio.finish()
         with httpx.Client(base_url=url, timeout=5, trust_env=False) as client:
             observed = client.post('/api/get_logs', json={'project':'_runs_sched','run':'demo-cluster'}).json()['data']
             assert observed and observed[-1]['job/741/state'] == 2 and observed[-1]['agent/observed_unix'] > 0
+            training = client.post('/api/get_logs', json={'project':'m0-fixture','run':'agent-smoke'}).json()['data']
+            assert any(row.get('_event/attempt') == 1 and row.get('_attempt/job_id') == 741 for row in training)
         for name, payload in [
             ('get_all_projects', {}), ('get_runs_for_project', {'project': 'm0-fixture'}),
             ('get_run_summary', {'project': 'm0-fixture', 'run': 'same-name'}),

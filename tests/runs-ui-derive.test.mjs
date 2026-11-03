@@ -4,7 +4,7 @@ import { cadenceMs, deriveRun } from '../runs-ui/js/derive.js';
 import { formatAge, formatStep, formatValue } from '../runs-ui/js/format.js';
 
 const now = Date.parse('2026-11-02T16:00:00Z');
-const log = (age, step = 10) => ({ step, timestamp: new Date(now - age * 60000).toISOString() });
+const log = (age, step = 10) => ({ step, loss:1, timestamp: new Date(now - age * 60000).toISOString() });
 const run = (state, age = 1, logs = [log(1)], extra = {}) => deriveRun({ now, jobId: '1', scheduler: { state, observedAt: now - age * 60000 }, logs, ...extra });
 
 test('scheduler states, stale and silence are honest', () => {

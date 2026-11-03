@@ -4,6 +4,7 @@ import { overview } from './views/overview.js';
 import { runView, metricChoices } from './views/run.js';
 import { compareView, compareMetric } from './views/compare.js';
 import { mountChart, ema } from './ui/chart.js';
+import { reconcileMetric } from './derive.js';
 import { metricRows, escapeHtml as e } from './ui/helpers.js';
 import { route } from './router.js';
 
@@ -45,15 +46,15 @@ function saveOverviewParams() { if (!route().parts.length) setParams({status:sta
 function requestSeries(run, metric) {
   const key = JSON.stringify([run.project, run.id, metric]);
   if (!seriesCache.has(key)) {
-    const entry = { points: metricRows(run, metric), loading: true }; seriesCache.set(key, entry);
-    api.getMetricValues(run.project, run.name, metric, run.id).then((points) => { entry.points = points; entry.loading = false; if (seriesCache.get(key) === entry) render(); }).catch(() => { entry.loading = false; entry.error = true; if (seriesCache.get(key) === entry) render(); });
+    const entry = { points: metricRows(run, metric), superseded:run.history?.superseded?.[metric] || [], loading: true }; seriesCache.set(key, entry);
+    api.getMetricValues(run.project, run.name, metric, run.id).then((points) => { const result = reconcileMetric(points, run.logs.filter((row) => row['_event/attempt'])); Object.assign(entry,result); entry.loading = false; if (seriesCache.get(key) === entry) render(); }).catch(() => { entry.loading = false; entry.error = true; if (seriesCache.get(key) === entry) render(); });
   }
   return seriesCache.get(key);
 }
 function chartSeries(entries, params) {
   const hidden = new Set((params.get('hidden') || '').split(',').filter(Boolean).map(Number));
   return entries.filter((item) => !hidden.has(item.slot)).map(({ run, key, slot, entry }) => ({
-    name: run?.name || key, metric: key, unit: run?.config?.runs_meta?.primary_unit || '', slot,
+    name: run?.name || key, metric: key, unit: run?.config?.runs_meta?.primary_unit || '', slot, superseded:entry.superseded || [],
     points: params.get('smooth') === '1' && /(^train\/|^loss$)/i.test(key) ? ema(entry.points) : entry.points,
   }));
 }
@@ -70,10 +71,11 @@ function drawRunChart(run, params) {
   const host = document.getElementById('chart-host');
   if (!host) return;
   const notice = document.getElementById('chart-notice');
-  if (notice) notice.textContent = entries.some((x) => x.entry.error) ? 'Full history unavailable · showing cached samples' : entries.some((x) => x.entry.loading) ? 'Loading full history…' : '';
+  if (notice) notice.textContent = entries.some((x) => x.entry.error) ? 'Full history unavailable · showing cached samples' : entries.some((x) => x.entry.loading) ? 'Loading full history…' : entries.some((x) => x.entry.uncertain && x.entry.superseded?.length) ? 'Overwritten values use server receipt order; equal timestamps can be ambiguous.' : '';
   const chosen = params.get('step');
   showSeriesSettings(entries, params);
-  mountChart(host, { series: chartSeries(entries, params), selectedStep: chosen === null ? null : Number(chosen), scale: params.get('y') || 'auto', range: Number(params.get('range') || 1), onSelect: (step) => setParams({step}, false) });
+  const showSuperseded = params.get('ghost') === '1' || (params.get('ghost') === null && matchMedia('(min-width: 1024px)').matches);
+  mountChart(host, { series: chartSeries(entries, params), selectedStep: chosen === null ? null : Number(chosen), scale: params.get('y') || 'auto', range: Number(params.get('range') || 1), showSuperseded, onSelect: (step) => setParams({step}, false) });
 }
 function drawCompareChart(runs, params) {
   const selected = params.get('m') || 'loss';
@@ -147,6 +149,7 @@ root.addEventListener('click', (event) => {
   if (action === 'toggle-scale') setParams({ y: route().params.get('y') === 'log' ? 'lin' : 'log' });
   if (action === 'toggle-config') setParams({ config: route().params.get('config') === 'all' ? null : 'all' });
   if (action === 'smooth') setParams({ smooth: route().params.get('smooth') === '1' ? null : '1' });
+  if (action === 'superseded') { const current = route().params.get('ghost'); const shown = current === '1' || (current === null && matchMedia('(min-width: 1024px)').matches); setParams({ ghost:shown ? '0' : '1' }); }
   const seriesToggle = event.target.closest('[data-series]');
   if (seriesToggle) { const hidden = new Set((route().params.get('hidden') || '').split(',').filter(Boolean)); const slot = seriesToggle.dataset.series; if (hidden.has(slot)) hidden.delete(slot); else hidden.add(slot); setParams({hidden:[...hidden].join(',') || null}); }
   if (action === 'identical') setParams({ identical: route().params.get('identical') === '1' ? null : '1' });

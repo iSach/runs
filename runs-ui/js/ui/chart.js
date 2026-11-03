@@ -58,7 +58,7 @@ export function niceTicks(min, max, log = false) {
 function htmlMarker(slot, x, y) { return `<span class="plot-marker plot-marker-${slot}" style="left:${x / 10}%;top:${y / 10}%" aria-hidden="true"></span>`; }
 
 /** Create one chart. Calling destroy removes its event listeners and DOM. */
-export function mountChart(host, { series = [], selectedStep = null, onSelect = () => {}, scale = 'auto', range = 1 } = {}) {
+export function mountChart(host, { series = [], selectedStep = null, onSelect = () => {}, scale = 'auto', range = 1, showSuperseded = false } = {}) {
   if (![1, .5, .2].includes(range)) range = 1;
   const clean = series.map((s, i) => ({ ...s, slot: s.slot ?? i, points: s.points.filter((p) => Number.isFinite(p.step) && Number.isFinite(p.value)).slice().sort((a,b) => a.step-b.step) }));
   let pin = Number.isFinite(selectedStep) ? selectedStep : null, hover = null, gesture = null;
@@ -69,7 +69,8 @@ export function mountChart(host, { series = [], selectedStep = null, onSelect = 
   const minAll = all.length ? all.reduce((v,p) => Math.min(v,p.step), Infinity) : 0;
   const minStep = minAll + (maxStep - minAll) * (1 - range);
   const visible = clean.map((s) => ({ ...s, points: s.points.filter((p) => p.step >= minStep && p.step <= maxStep) }));
-  const values = visible.flatMap((s) => s.points.map((p) => p.value));
+  const ghosts = showSuperseded ? clean.flatMap((s) => (s.superseded || []).filter((p) => Number.isFinite(p.step) && Number.isFinite(p.value) && p.step >= minStep && p.step <= maxStep)) : [];
+  const values = [...visible.flatMap((s) => s.points.map((p) => p.value)), ...ghosts.map((p) => p.value)];
   const log = scale === 'log' || (scale === 'auto' && values.length > 0 && values.every((v) => v > 0) && series.some((s) => /loss|grad/i.test(s.metric || s.name)));
   const valid = values.filter((v) => !log || v > 0);
   const yMin = valid.length ? valid.reduce((a,b) => Math.min(a,b), Infinity) : 0, yMax = valid.length ? valid.reduce((a,b) => Math.max(a,b), -Infinity) : 1;
@@ -91,13 +92,25 @@ export function mountChart(host, { series = [], selectedStep = null, onSelect = 
   const nonempty = visible.filter((s) => s.points.length);
   const shortest = nonempty.length > 1 ? nonempty.reduce((min,s) => Math.min(min,s.points.at(-1).step), Infinity) : maxStep;
   const hatch = shortest < maxStep ? `<defs><pattern id="chart-hatch" patternUnits="userSpaceOnUse" width="24" height="24"><path d="M0 24L24 0" class="chart-grid"/></pattern></defs><rect x="${x(shortest)}" y="0" width="${1000-x(shortest)}" height="1000" fill="url(#chart-hatch)"/>` : '';
+  const ghostSteps = ghosts.map((p) => p.step);
+  const ghostStart = ghostSteps.length ? ghostSteps.reduce((a,b) => Math.min(a,b),Infinity) : null;
+  const ghostEnd = ghostSteps.length ? ghostSteps.reduce((a,b) => Math.max(a,b),-Infinity) : null;
+  const ghostBand = ghostStart === null ? '' : `<defs><pattern id="chart-resume-hatch" patternUnits="userSpaceOnUse" width="24" height="24"><path d="M0 24L24 0" class="chart-grid"/></pattern></defs><rect x="${x(ghostStart)}" y="0" width="${Math.max(0,x(ghostEnd)-x(ghostStart))}" height="1000" fill="url(#chart-resume-hatch)"/>`;
+  const ghostPaths = showSuperseded ? clean.map((s) => {
+    const groups = new Map();
+    for (const point of s.superseded || []) {
+      if (!Number.isFinite(point.step) || !Number.isFinite(point.value) || point.step < minStep || point.step > maxStep || (log && point.value <= 0)) continue;
+      const group = groups.get(point.attemptIndex) || []; group.push(point); groups.set(point.attemptIndex,group);
+    }
+    return [...groups.values()].map((group) => `<path d="${lttb(group.sort((a,b) => a.step-b.step)).map((p,i) => `${i ? 'L' : 'M'}${x(p.step).toFixed(2)} ${y(p.value).toFixed(2)}`).join(' ')}" class="chart-ghost"/>`).join('');
+  }).join('') : '';
   plot.classList.toggle('hatch', !all.length);
   xAxis.textContent = !all.length ? 'NO STEPS YET' : log && !valid.length ? 'NO POSITIVE VALUES FOR LOG SCALE' : `${formatStep(minStep)}                                      ${formatStep(maxStep)}`;
   function draw() {
     const selected = hover ?? pin;
     const selection = selected == null || selected < minStep || selected > maxStep ? '' : `<path d="M${x(selected)} 0V1000" class="chart-selection"/>`;
     const selectionMarkers = selected == null ? '' : visible.map((s) => { const idx = nearestIndex(s.points, selected); const p = s.points[idx]; return p && selected >= s.points[0].step && selected <= s.points.at(-1).step && (!log || p.value > 0) ? htmlMarker(s.slot, x(p.step), y(p.value)) : ''; }).join('');
-    svg.innerHTML = hatch + grid + paths + selection;
+    svg.innerHTML = hatch + ghostBand + grid + ghostPaths + paths + selection;
     markers.innerHTML = endMarkers + selectionMarkers;
     const comparable = clean.length > 1 && clean.every((s) => s.metric === clean[0].metric && (s.unit || '') === (clean[0].unit || '')) && !/^(lr|learning.rate)$/i.test(clean[0].metric || '');
     const candidateValues = comparable ? clean.map((s) => { const idx = selected == null ? s.points.length - 1 : nearestIndex(s.points, selected); return selected != null && s.points.length && (selected > s.points.at(-1).step || selected < s.points[0].step) ? null : s.points[idx]?.value; }).filter(Number.isFinite) : [];
@@ -107,9 +120,10 @@ export function mountChart(host, { series = [], selectedStep = null, onSelect = 
       const point = s.points[idx];
       const beyond = selected != null && s.points.length && (selected > s.points.at(-1).step || selected < s.points[0].step);
       const label = beyond ? (selected > s.points.at(-1).step ? `ends ${formatStep(s.points.at(-1).step)}` : `starts ${formatStep(s.points[0].step)}`) : point && selected != null && point.step !== selected ? `@${formatStep(point.step)}` : '';
-      return `<div class="chart-value"><svg viewBox="0 0 30 12" aria-hidden="true"><path d="M0 6H30" class="chart-line ls-${s.slot}"/>${seriesMarker(s.slot,15,6,6)}</svg><span>${e(s.name)} <small>${e(label)}</small></span><strong>${beyond ? '—' : formatValue(point?.value)}${!beyond && minimum !== null && point?.value === minimum ? ' <span class="chip chip-inv">MIN</span>' : ''}</strong></div>`;
+      const old = showSuperseded && selected !== null ? (s.superseded || []).filter((p) => p.step === selected).map((p) => `<div class="superseded-value">attempt ${Number(p.attemptIndex) + 1} · superseded ${formatValue(p.value)}</div>`).join('') : '';
+      return `<div class="chart-value"><svg viewBox="0 0 30 12" aria-hidden="true"><path d="M0 6H30" class="chart-line ls-${s.slot}"/>${seriesMarker(s.slot,15,6,6)}</svg><span>${e(s.name)} <small>${e(label)}</small></span><strong>${beyond ? '—' : formatValue(point?.value)}${!beyond && minimum !== null && point?.value === minimum ? ' <span class="chip chip-inv">MIN</span>' : ''}</strong></div>${old}`;
     }).join('');
-    readout.innerHTML = `<div class="readout-head">${!all.length ? 'NO STEPS YET' : selected == null ? `LATEST · STEP ${formatStep(maxStep)}` : `<span><span class="chip chip-sel">STEP ${formatStep(selected)}</span>${pin !== null && hover === null ? ' · PINNED' : ''}</span>`} ${selected == null ? '' : '<button data-clear type="button">CLEAR ×</button>'}</div>${rows}`;
+    readout.innerHTML = `<div class="readout-head">${!all.length ? 'NO STEPS YET' : selected == null ? `LATEST · STEP ${formatStep(maxStep)}` : `<span><span class="chip chip-sel">STEP ${formatStep(selected)}</span>${pin !== null && hover === null ? ' · PINNED' : ''}</span>`} ${selected == null ? '' : '<button data-clear type="button">CLEAR ×</button>'}</div>${ghostStart === null ? '' : `<div class="superseded-value">RESUMED @${formatStep(ghostStart)} · earlier values shaded</div>`}${rows}`;
   }
   function stepAt(clientX) { const rect = plot.getBoundingClientRect(); const t = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)); const target = minStep + t * (maxStep - minStep); return densest[nearestIndex(densest, target)]?.step ?? null; }
   function select(step) { pin = step; hover = null; onSelect(step); draw(); }

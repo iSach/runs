@@ -1,5 +1,6 @@
 import { escapeHtml as e, metricRows } from '../ui/helpers.js';
 import { formatAge, formatStep, formatValue } from '../format.js';
+import { schedulerState } from '../derive.js';
 
 export function metricChoices(run) {
   const keys = new Set(run.logs.flatMap((row) => Object.keys(row)));
@@ -14,6 +15,14 @@ export function runView(run, params, selected) {
   const total = Number((run.config?.runs_meta || run.config?._runs)?.total_steps), percentage = total > 0 && Number.isFinite(d.lastStep) ? Math.min(100, Math.max(0, 100*d.lastStep/total)) : null;
   const config = Object.entries(run.config || {}).filter(([key]) => !key.startsWith('_') && !['runs_meta','runs_slurm'].includes(key));
   const visibleConfig = params.get('config') === 'all' ? config : config.slice(0, 10);
+  const attempts = run.history?.attempts || [];
+  const jobs = attempts.map((attempt,index) => {
+    const job = attempt.jobId ?? (index === attempts.length - 1 ? run.jobId : null);
+    const status = job && d.schedulerFresh ? schedulerState(run.schedulerRows?.[`job/${job}/state`]) : null;
+    const texture = status === 'COMPLETED' ? 'done' : ['FAILED','TIMEOUT','OUT_OF_MEMORY','CANCELLED','NODE_FAIL','PREEMPTED'].includes(status) ? 'fail' : ['RUNNING','COMPLETING'].includes(status) ? 'run' : ['PENDING','CONFIGURING'].includes(status) ? 'queue' : 'unk';
+    const span = attempt.startAt !== null && attempt.endAt !== null ? formatAge(attempt.startAt,attempt.endAt) : '—';
+    return `<div class="attempt-row"><span class="state-icon tx-${texture}" aria-hidden="true"></span> JOB ${e(job ?? '—')} · ${e(status || 'UNKNOWN')} · ${formatStep(attempt.firstStep)}–${formatStep(attempt.lastStep)} · observed ${span}</div>`;
+  }).join('');
   const schedulerTexture = !d.schedulerFresh ? 'unk' : ['PENDING','CONFIGURING'].includes(d.schedulerState) ? 'queue' : ['RUNNING','COMPLETING'].includes(d.schedulerState) ? 'run' : d.schedulerState === 'COMPLETED' ? 'done' : ['FAILED','TIMEOUT','OUT_OF_MEMORY','CANCELLED','NODE_FAIL','PREEMPTED'].includes(d.schedulerState) ? 'fail' : 'unk';
   const signals = [
     ['SCHED', d.schedulerFresh ? d.schedulerState || 'NO JOB' : d.terminal ? `Last known ${d.terminal} · cluster unavailable` : run.jobId ? 'Unknown · cluster unavailable' : 'Local run', schedulerTexture],
@@ -24,7 +33,8 @@ export function runView(run, params, selected) {
   return `<header class="detail-bar"><a href="#/">‹ RUNS</a><span>JOB ${e(run.jobId || '—')}</span><button data-action="toggle-compare" data-pick="${e(run.key)}">${selected ? '■ IN CMP' : '□ COMPARE'}</button></header>
     <section class="detail-title"><span class="t-label">${e(run.project)} / ${e(run.cluster || 'LOCAL')}</span><h1>${e(run.name)}</h1><span class="state-icon tx-${d.state}" aria-hidden="true"></span> <span class="chip chip-${d.state}">${e(d.code)}</span> <span>${d.state === 'stale' ? 'No new metric data received — job still running' : d.state === 'unk' ? 'Current state is unknown' : d.state === 'run' ? 'Recent metric data received' : e(d.code)}</span></section>
     <section class="signals">${signals.map(([name,value,texture]) => `<div><b>${name}</b><span class="state-icon ${texture ? `tx-${texture}` : ''}" aria-hidden="true"></span><span>${e(value)}${name === 'STEP' && percentage !== null ? `<span class="progress-ticks" aria-label="${percentage.toFixed(1)} percent complete">${Array.from({length:10},(_,i) => `<i class="${percentage >= (i + 1) * 10 ? `filled ${['stale','unk','fail'].includes(d.state) ? `tx-${d.state}` : ''}` : ''}" aria-hidden="true"></i>`).join('')}</span>` : ''}</span></div>`).join('')}</section>
+    <section class="attempts"><span class="t-label">JOBS · ${attempts.length} OBSERVED ATTEMPTS</span>${jobs || '<div>No attempt information recorded.</div>'}<small>Attempt history uses sampled rows and server receipt timestamps.</small></section>
     <section class="metric-tiles">${[[choices[0],'VAL / LOSS'],[choices[1],'PRIMARY'],[{id:'train', key:choices[0].key === 'loss' ? 'loss' : 'train/loss'},'TRAIN / LOSS'],[choices[2],'LR']].map(([m,label]) => `<button data-metric="${e(m.id === 'train' ? 'loss' : m.id)}" class="${m.id === active.id ? 'active' : ''}"><small>${label}</small><strong>${formatValue(last(m.key))}</strong></button>`).join('')}</section>
-    <section class="chart-card"><div class="chart-tabs">${choices.map((m) => `<button data-metric="${m.id}" aria-pressed="${m.id === active.id}">${m.label}</button>`).join('')}</div><div id="chart-host"></div><div class="chart-controls"><button data-action="smooth">${params.get('smooth') === '1' ? '■' : '□'} SMOOTH</button><button data-action="toggle-scale">${params.get('y') === 'log' ? '■' : '□'} LOG Y</button><button data-action="expand">EXPAND ⤢</button></div></section>
+    <section class="chart-card"><div class="chart-tabs">${choices.map((m) => `<button data-metric="${m.id}" aria-pressed="${m.id === active.id}">${m.label}</button>`).join('')}</div><div id="chart-host"></div><div class="chart-controls"><button data-action="superseded">${params.get('ghost') === '1' || (params.get('ghost') === null && globalThis.matchMedia?.('(min-width: 1024px)').matches) ? '■' : '□'} SUPERSEDED</button><button data-action="smooth">${params.get('smooth') === '1' ? '■' : '□'} SMOOTH</button><button data-action="toggle-scale">${params.get('y') === 'log' ? '■' : '□'} LOG Y</button><button data-action="expand">EXPAND ⤢</button></div></section>
     <section class="config-table"><h2>CONFIG</h2>${visibleConfig.length ? visibleConfig.map(([key,value]) => `<div><span>${e(key)}</span><strong>${e(typeof value === 'object' ? JSON.stringify(value) : value)}</strong></div>`).join('') : '<p>No configuration recorded.</p>'}${config.length > 10 ? `<button data-action="toggle-config">${params.get('config') === 'all' ? 'SHOW LESS' : `SHOW ALL ${config.length} KEYS`}</button>` : ''}</section>`;
 }

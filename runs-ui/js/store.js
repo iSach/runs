@@ -1,4 +1,4 @@
-import { deriveRun } from './derive.js';
+import { deriveRun, reconcileLogs } from './derive.js';
 
 const SNAPSHOT_KEY = 'runs.snapshot';
 const TERMINAL_KEY = 'runs.terminal';
@@ -76,7 +76,7 @@ export class Store {
         scheduler: sched ? { observedAt: sched.observedAt, state, error: sched.error } : null,
         previousTerminal: this.terminal[id] });
       if (derived.terminal && this.terminal[id] !== derived.terminal) { this.terminal[id] = derived.terminal; terminalChanged = true; }
-      return { ...r, cluster, jobId, derived, now, key: id };
+      return { ...r, cluster, jobId, derived, history:reconcileLogs(r.logs), schedulerRows:sched?.row || {}, now, key: id };
     });
     if (terminalChanged && !this.demo) write(TERMINAL_KEY, this.terminal);
     return runs;

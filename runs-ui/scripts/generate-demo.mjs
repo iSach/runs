@@ -27,6 +27,16 @@ for (let i = 0; i < 16; i++) {
       grad_norm: Number((.12 + loss * .25).toFixed(5)),
     };
   });
+  if (i === 0) {
+    // A fictional resumed attempt re-logs the final ten steps. Preserve the
+    // older points so ghost rendering and newest-write semantics are testable.
+    for (const row of logs) row.timestamp = new Date(Date.parse(row.timestamp) - 33 * 60000).toISOString();
+    const firstAt = Date.parse(logs[0].timestamp) - 1000;
+    const resumedAt = Date.parse(logs.at(-1).timestamp) + 1000;
+    const resumed = logs.slice(-10).map((row,n) => ({...row, timestamp:new Date(resumedAt + (n + 1) * 180000).toISOString(), 'train/loss':Number((row['train/loss'] * .92).toFixed(6)), 'val/loss':Number((row['val/loss'] * .92).toFixed(6))}));
+    logs.unshift({step:0,timestamp:new Date(firstAt).toISOString(),'_event/attempt':1,'_attempt/job_id':5318799,'_attempt/resume_step':0});
+    logs.push({step:30000,timestamp:new Date(resumedAt).toISOString(),'_event/attempt':1,'_attempt/job_id':5318800,'_attempt/resume_step':30000}, ...resumed);
+  }
   const config = {
     seed: i + 1, model: ['FNO', 'MACE', 'Downscaler'][p], learning_rate: .001,
     runs_slurm: { cluster, job_id: jobId, node: `node-${String(i + 1).padStart(2, '0')}`, partition: 'gpu', gpus: '1' },

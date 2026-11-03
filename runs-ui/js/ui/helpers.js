@@ -9,7 +9,7 @@ export function seriesSwatch(slot) {
   slot = Number.isInteger(slot) && slot >= 0 && slot <= 3 ? slot : 0;
   return `<svg class="compare-symbol slot-${slot}" viewBox="0 0 30 12" aria-hidden="true"><path d="M0 6H30" class="chart-line ls-${slot}"/>${seriesMarker(slot,15,6,6)}</svg>`;
 }
-export function metricRows(run, name) { return run.logs.filter((row) => Number.isFinite(row[name])).map((row) => ({ step: row.step, value: row[name], timestamp: row.timestamp })); }
+export function metricRows(run, name) { return run.history?.current?.[name] || run.logs.filter((row) => Number.isFinite(row[name])).map((row) => ({ step: row.step, value: row[name], timestamp: row.timestamp })); }
 export function selectedMetric(run, choice = 'val') {
   const meta = run.config?.runs_meta || run.config?._runs;
   const candidates = choice === 'train' ? ['train/loss', 'loss'] : choice === 'primary' ? [meta?.primary_metric, 'val/loss', 'loss'] : ['val/loss', 'eval/loss', 'loss'];
