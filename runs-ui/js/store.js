@@ -1,4 +1,4 @@
-import { deriveRun, reconcileLogs } from './derive.js';
+import { deriveRun, reconcileLogs, systemVerdict } from './derive.js';
 
 const SNAPSHOT_KEY = 'runs.snapshot';
 const TERMINAL_KEY = 'runs.terminal';
@@ -40,12 +40,16 @@ export class Store {
       }));
       const runsByProject = await Promise.all(projects.map(async (project) => {
         const [records, configs] = await Promise.all([this.api.getRunsForProject(project), this.api.getRunConfigs(project)]);
+        let systems = [], systemError = false;
+        try { systems = records.length ? await this.api.getSystemLogsBatch(project,records,720) : []; }
+        catch { systemError = true; }
+        const systemById = new Map(systems.map((item) => [item.run_id,item.logs]));
         return Promise.all(records.map(async (record) => {
           const config = { ...(configs[record.id] ?? {}) };
           // Trackio includes the launch command in configs, which may contain
           // secrets; do not retain it in the browser's offline snapshot.
           delete config._Command;
-          return { project, ...record, config, logs: await this.api.getLogs(project, record.name, record.id) };
+          return { project, ...record, config, logs: await this.api.getLogs(project, record.name, record.id), systemLogs:systemById.get(record.id) || [], systemError };
         }));
       }));
       const snapshotAt = this.demo ? Date.parse('2026-11-02T16:00:00Z') : Date.now();
@@ -53,7 +57,7 @@ export class Store {
       this.offline = false;
       // Keep a bounded recent subset for the browser's offline cache. Charts
       // label this as cached data when a full history cannot be fetched.
-      if (!this.demo) write(SNAPSHOT_KEY, { ...this.data, runs: this.data.runs.map((run) => ({ ...run, logs: run.logs.slice(-20) })) });
+      if (!this.demo) write(SNAPSHOT_KEY, { ...this.data, runs: this.data.runs.map((run) => ({ ...run, logs: run.logs.slice(-20), systemLogs:run.systemLogs.slice(-20) })) });
     } catch (error) {
       this.error = error.message;
       this.data = this.data || (!this.demo && read(SNAPSHOT_KEY, null));
@@ -76,7 +80,7 @@ export class Store {
         scheduler: sched ? { observedAt: sched.observedAt, state, error: sched.error } : null,
         previousTerminal: this.terminal[id] });
       if (derived.terminal && this.terminal[id] !== derived.terminal) { this.terminal[id] = derived.terminal; terminalChanged = true; }
-      return { ...r, cluster, jobId, derived, history:reconcileLogs(r.logs), schedulerRows:sched?.row || {}, now, key: id };
+      return { ...r, cluster, jobId, derived, system:systemVerdict(r.systemLogs,now,this.config.system,r.logs), history:reconcileLogs(r.logs), schedulerRows:sched?.row || {}, now, key: id };
     });
     if (terminalChanged && !this.demo) write(TERMINAL_KEY, this.terminal);
     return runs;

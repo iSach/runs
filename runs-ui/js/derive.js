@@ -89,3 +89,49 @@ export function reconcileMetric(points = [], events = []) {
   const result = reconcileLogs(rows);
   return { points:result.current.metric || [], superseded:result.superseded.metric || [], attempts:result.attempts, uncertain:result.uncertain };
 }
+
+export function gpuIndices(samples = []) {
+  return [...new Set(samples.flatMap((row) => Object.keys(row).map((key) => /^gpu\/(\d+)\//.exec(key)?.[1]).filter((n) => n !== undefined)))].map(Number).sort((a,b) => a-b);
+}
+
+/** Five-minute mean buckets; missing periods remain null, never zero. */
+export function sampleBuckets(samples, key, now, count = 12, bucketMs = 300000) {
+  const start = now - count * bucketMs, sums = Array(count).fill(0), counts = Array(count).fill(0);
+  for (const sample of samples || []) {
+    const at = timestamp(sample.timestamp), value = sample[key];
+    if (at === null || !Number.isFinite(value) || at < start || at > now) continue;
+    const i = Math.min(count - 1,Math.floor((at-start) / bucketMs)); sums[i] += value; counts[i]++;
+  }
+  return sums.map((sum,i) => counts[i] ? sum/counts[i] : null);
+}
+
+/** Verdicts use only fresh, sufficiently continuous samples; unknown is not OK. */
+export function systemVerdict(samples = [], now = Date.now(), options = {}, trainingLogs = []) {
+  const cfg = {idleUtilPct:10,idleMinutes:10,inputUtilPct:60,inputCpuPct:85,throttleMinutes:10,...options};
+  const rows = samples.map((row) => ({...row, _at:timestamp(row.timestamp)})).filter((row) => row._at !== null && row._at <= now + 60000).sort((a,b) => a._at-b._at);
+  const indices = gpuIndices(rows), latest = rows.at(-1);
+  if (!latest || !indices.length || now - latest._at > 60000) return {code:'UNKNOWN',reason:'No fresh GPU samples'};
+  function window(minutes,predicate) {
+    const start = now - minutes * 60000;
+    const relevant = rows.filter((row) => row._at >= start && row._at <= now);
+    if (!relevant.length || relevant[0]._at > start + 10000 || now - relevant.at(-1)._at > 60000) return false;
+    if (relevant.some((row,i) => i && row._at - relevant[i-1]._at > 60000)) return false;
+    return relevant.every(predicate);
+  }
+  const values = (row) => indices.map((i) => row[`gpu/${i}/utilization`]);
+  const idle = window(cfg.idleMinutes, (row) => values(row).every((v) => Number.isFinite(v) && v < cfg.idleUtilPct) && indices.every((i) => Number.isFinite(row[`gpu/${i}/allocated_memory`]) && row[`gpu/${i}/allocated_memory`] > 0));
+  if (idle) return {code:'IDLE',reason:'Low utilization with memory allocated; job may be stalled'};
+  const waits = trainingLogs.filter((entry) => Number.isFinite(entry['sys/data_wait_frac']) && timestamp(entry.timestamp) !== null).slice().sort((a,b) => timestamp(a.timestamp)-timestamp(b.timestamp));
+  const waiting = (row) => {
+    let lo=0, hi=waits.length;
+    while (lo < hi) { const mid=(lo+hi)>>1; if (timestamp(waits[mid].timestamp) <= row._at) lo=mid+1; else hi=mid; }
+    const nearby = lo && row._at-timestamp(waits[lo-1].timestamp) <= 300000 ? waits[lo-1] : null;
+    return Number.isFinite(row['sys/data_wait_frac']) ? row['sys/data_wait_frac'] : nearby?.['sys/data_wait_frac'];
+  };
+  const input = window(15, (row) => { const util = values(row); return util.every(Number.isFinite) && util.reduce((a,b) => a+b,0)/util.length < cfg.inputUtilPct && ((Number.isFinite(row['cpu/utilization']) && row['cpu/utilization'] > cfg.inputCpuPct) || waiting(row) > .3); });
+  if (input) return {code:'INPUT',reason:'Low GPU utilization with high CPU or data-loader wait'};
+  const hot = rows.some((row) => row._at >= now - cfg.throttleMinutes*60000 && Object.entries(row).some(([key,value]) => /^gpu\/\d+\/throttle_/.test(key) && Number.isFinite(value) && value > 0));
+  if (hot) return {code:'HOT',reason:'A GPU reported throttling recently'};
+  if (!window(15, (row) => values(row).every(Number.isFinite))) return {code:'UNKNOWN',reason:'Insufficient continuous samples'};
+  return {code:'OK',reason:'No utilization warning detected'};
+}

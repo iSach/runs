@@ -21,3 +21,5 @@ The native Trackio client has known offline recovery gaps. This observer does no
 ## Training metadata helper
 
 `runs_init.runs_init` adds `runs_slurm` and `runs_meta` metadata to an existing Trackio initialization. Trackio 0.44.0 rejects user configuration keys beginning with `_`, so the names in the original design cannot work. It uses the native SDK and inherits its known initialization, offline replay, and shutdown limitations. **Do not insert it into valuable training jobs until those reliability gates are met.**
+
+The helper requests Trackio's automatic CPU and GPU sampling by default; pass `auto_log_cpu=False` or `auto_log_gpu=False` to opt out. The optional client-side dependencies and supported hardware must be installed and checked on each cluster. Missing or stale samples are shown as unknown, not zero.

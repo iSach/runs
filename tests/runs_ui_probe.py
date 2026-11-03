@@ -29,7 +29,8 @@ for n in (1, 2):
 import os
 from agent.runs_init import runs_init
 os.environ.update(RUNS_CLUSTER='demo-cluster',SLURM_JOB_ID='741')
-runs_init(project='m0-fixture',name='agent-smoke',config={},total_steps=100,primary_metric='train/loss',auto_log_cpu=False,auto_log_gpu=False)
+run = runs_init(project='m0-fixture',name='agent-smoke',config={},total_steps=100,primary_metric='train/loss',auto_log_cpu=False,auto_log_gpu=False)
+run.log_system({'gpu/0/utilization':42.0,'gpu/0/allocated_memory':3.0,'gpu/0/total_memory':8.0,'cpu/utilization':55.0})
 trackio.log({'train/loss':0.5},step=1)
 trackio.finish()
 """
@@ -66,6 +67,9 @@ trackio.finish()
             assert observed and observed[-1]['job/741/state'] == 2 and observed[-1]['agent/observed_unix'] > 0
             training = client.post('/api/get_logs', json={'project':'m0-fixture','run':'agent-smoke'}).json()['data']
             assert any(row.get('_event/attempt') == 1 and row.get('_attempt/job_id') == 741 for row in training)
+            systems = client.post('/api/get_system_logs', json={'project':'m0-fixture','run':'agent-smoke'}).json()['data']
+            assert any(row.get('gpu/0/utilization') == 42.0 for row in systems)
+            print('Verified Trackio system log row keys:', sorted(systems[-1]))
         for name, payload in [
             ('get_all_projects', {}), ('get_runs_for_project', {'project': 'm0-fixture'}),
             ('get_run_summary', {'project': 'm0-fixture', 'run': 'same-name'}),
@@ -140,6 +144,7 @@ trackio.finish()
             cdp.send('Input.dispatchTouchEvent', {'type':'touchEnd','touchPoints':[]})
             assert 'step=' in page.url
             page.get_by_role('button', name='CLEAR ×').click()
+            page.evaluate("() => { const spacer=document.createElement('div'); spacer.style.height='800px'; document.body.append(spacer); }")
             box = page.locator('.chart-plot').bounding_box()
             before_scroll = page.evaluate('window.scrollY')
             start_x, start_y = box['x'] + box['width'] * .5, box['y'] + box['height'] * .7

@@ -48,10 +48,19 @@ try:
             page.get_by_label('Search runs').fill('training-seed-04')
             assert page.locator('.run-link').count() == 2
             assert page.locator('.row-context').count() == 1
+            for project, name, ident, code in [('mace-qm9','training-seed-02','demo-02','IDLE'),('era5-downscale','training-seed-03','demo-03','INPUT'),('fno-navier-stokes','training-seed-04','demo-04','HOT')]:
+                page.goto(f'http://127.0.0.1:{server.server_port}/?demo=1#/run/{project}/{name}?id={ident}', wait_until='networkidle')
+                page.get_by_role('heading', name=name).wait_for()
+                page.locator('.system-verdict').get_by_text(code, exact=True).wait_for()
+                assert page.locator('.gpu-detail .system-cell').count() == 12
+            page.set_viewport_size({'width':1440,'height':900})
+            page.get_by_role('link', name='FLEET', exact=True).click()
+            page.get_by_text('GPUS REPORTING').wait_for()
+            assert page.locator('.fleet-row').count() > 0
             assert not errors, errors
         finally:
             browser.close()
-    print('PASS: attempts, ghost curves, checkpoints, lineage comparison and ancestor-aware search')
+    print('PASS: attempts, checkpoints, lineage, GPU verdicts and fleet views')
 finally:
     server.shutdown()
     server.server_close()

@@ -45,12 +45,23 @@ for (let i = 0; i < 16; i++) {
   if (i === 3) for (const row of logs) row.step += 30000;
   const config = {
     seed: i + 1, model: ['FNO', 'MACE', 'Downscaler'][p], learning_rate: .001,
-    runs_slurm: { cluster, job_id: jobId, node: `node-${String(i + 1).padStart(2, '0')}`, partition: 'gpu', gpus: '1' },
+    runs_slurm: { cluster, job_id: jobId, node: `node-${String(i + 1).padStart(2, '0')}`, partition: 'gpu', gpus: i === 0 ? '4' : '1' },
     runs_meta: { total_steps: 100000, primary_metric: primary[p], primary_unit: ['%', 'meV/Å', 'K'][p] },
   };
   if (i === 0) Object.assign(config.runs_meta, {ckpt_dir:'/synthetic/checkpoints',ckpt_path_template:'/synthetic/checkpoints/step-{step}.pt',resume_cmd:'train --resume {ckpt} --step {step}'});
   if (i === 3) config.runs_meta.parent = {project:projects[0],run:'training-seed-01',id:'demo-01',step:30000};
-  data.projects[projects[p]].push({ id: `demo-${String(i + 1).padStart(2, '0')}`, name: `training-seed-${String(i + 1).padStart(2, '0')}`, created_at: new Date(snapshot - 86400000).toISOString(), config, logs });
+  const systemLogs = i < 4 ? Array.from({length:121},(_,n) => {
+    const row = {timestamp:new Date(snapshot - 20000 - (120-n)*10000).toISOString(), 'cpu/utilization':i === 2 ? 92 : 38, 'memory/used':12, 'memory/total':64, 'network/recv_mb_per_sec':1.2};
+    const gpuCount = i === 0 ? 4 : 1;
+    for (let gpu=0;gpu<gpuCount;gpu++) {
+      const util = i === 1 ? 5 : i === 2 ? 42 : 78 + gpu;
+      Object.assign(row,{[`gpu/${gpu}/utilization`]:util,[`gpu/${gpu}/allocated_memory`]:8,[`gpu/${gpu}/total_memory`]:40,[`gpu/${gpu}/temp`]:i === 3 ? 82 : 65,[`gpu/${gpu}/power`]:160,[`gpu/${gpu}/power_limit`]:250,[`gpu/${gpu}/throttle_thermal`]:i === 3 ? 1 : 0});
+    }
+    row['gpu/mean_utilization'] = i === 1 ? 5 : i === 2 ? 42 : 79;
+    row['gpu/total_power'] = gpuCount * 160;
+    return row;
+  }) : [];
+  data.projects[projects[p]].push({ id: `demo-${String(i + 1).padStart(2, '0')}`, name: `training-seed-${String(i + 1).padStart(2, '0')}`, created_at: new Date(snapshot - 86400000).toISOString(), config, logs, systemLogs });
   scheduler[cluster][`job/${jobId}/state`] = state;
   scheduler[cluster][`job/${jobId}/reason`] = state === 1 ? 2 : 0;
   scheduler[cluster][`job/${jobId}/elapsed_s`] = state === 1 ? 0 : 7200;

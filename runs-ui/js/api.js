@@ -18,6 +18,9 @@
  *   [{timestamp, run, title, text, level, step}, ...] (or []).
  * get_project_summary {project} -> {project, num_runs, runs, last_activity};
  *   last_activity is the maximum step, not a timestamp.
+ * get_system_logs {project, run?, run_id?} -> [{timestamp, 'gpu/0/utilization': n, ...}]
+ * get_system_logs_batch {project, runs: [{run,run_id}], max_points?} ->
+ *   [{run,run_id,logs:[{timestamp, ...systemMetrics}]}]; server may sample.
  *
  * Run IDs matter: names can be duplicated. In live calls pass run_id when
  * available. Configs may include sensitive _Command and other metadata; they
@@ -27,7 +30,7 @@
 const allowed = new Set([
   'get_all_projects', 'get_runs_for_project', 'get_run_configs',
   'get_run_summary', 'get_metrics_for_run', 'get_metric_values',
-  'get_logs', 'get_alerts', 'get_project_summary',
+  'get_logs', 'get_alerts', 'get_project_summary', 'get_system_logs', 'get_system_logs_batch', 'get_system_metrics_for_run',
 ]);
 
 export function createApi({ demo = false, fetchImpl = globalThis.fetch, fixtureUrl = './fixtures/demo.json' } = {}) {
@@ -67,6 +70,8 @@ export function createApi({ demo = false, fetchImpl = globalThis.fetch, fixtureU
     getLogs: (project, run, run_id) => call('get_logs', { project, run, run_id }),
     getAlerts: (project, run, run_id) => call('get_alerts', { project, run, run_id }),
     getProjectSummary: (project) => call('get_project_summary', { project }),
+    getSystemLogs: (project, run, run_id) => call('get_system_logs', { project, run, run_id }),
+    getSystemLogsBatch: (project, runs, max_points = 720) => call('get_system_logs_batch', {project, runs:runs.map((r) => ({run:r.name,run_id:r.id})), max_points}),
   };
 }
 
@@ -83,6 +88,14 @@ function demoCall(data, name, params) {
     case 'get_metrics_for_run': return metricNames;
     case 'get_logs': return logs;
     case 'get_alerts': return [];
+    case 'get_system_logs': return record?.systemLogs || [];
+    case 'get_system_metrics_for_run': return [...new Set((record?.systemLogs || []).flatMap((row) => Object.keys(row).filter((key) => key !== 'timestamp')))];
+    case 'get_system_logs_batch': return (params.runs || []).map((item) => {
+      const match = item.run_id ? records.find((r) => r.id === item.run_id) : records.find((r) => r.name === item.run);
+      const logs = match?.systemLogs || [], max = params.max_points;
+      const sampled = max === 1 && logs.length ? logs.slice(-1) : Number.isInteger(max) && max > 1 && logs.length > max ? Array.from({length:max},(_,i) => logs[Math.round(i*(logs.length-1)/(max-1))]) : logs;
+      return {run:item.run,run_id:item.run_id,logs:sampled};
+    });
     case 'get_metric_values': {
       const points = logs.filter((row) => Object.hasOwn(row, params.metric_name)).map((row) => ({ step: row.step, timestamp: row.timestamp, value: row[params.metric_name] }));
       const max = params.max_points;

@@ -15,6 +15,8 @@ def runs_init(project, name, config, *, total_steps, primary_metric, primary_uni
                        'resume_cmd':resume_cmd, 'parent':parent}.items():
         if value is not None:
             runs[key] = value
+    kwargs.setdefault('auto_log_gpu', True)
+    kwargs.setdefault('auto_log_cpu', True)
     run = trackio.init(project=project, name=name, config={**config, 'runs_slurm': slurm, 'runs_meta': runs},
                        server_url=os.environ.get('TRACKIO_SERVER_URL'), resume='allow', **kwargs)
     event = {'_event/attempt': 1, '_attempt/resume_step': resume_step}

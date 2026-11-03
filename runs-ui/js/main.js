@@ -3,6 +3,7 @@ import { Store } from './store.js';
 import { overview } from './views/overview.js';
 import { runView, metricChoices } from './views/run.js';
 import { compareView, compareMetric } from './views/compare.js';
+import { fleetView } from './views/fleet.js';
 import { mountChart, ema } from './ui/chart.js';
 import { reconcileMetric } from './derive.js';
 import { checkpoints, childrenOf, lineageOf, parentOf, runMeta } from './lineage.js';
@@ -123,6 +124,9 @@ function render() {
       }
       drawRunChart(run, r.params, runs);
     }
+  } else if (r.parts[0] === 'fleet') {
+    root.innerHTML = fleetView(runs);
+    addOfflineBanner(); desktopLayout(runs);
   } else if (r.parts[0] === 'compare') {
     const selectedRuns = state.compare.map((pick) => runs.find((run) => run.key === pick.key)).filter(Boolean);
     if (!r.params.has('runs')) setParams({runs:compareLink()},false);
