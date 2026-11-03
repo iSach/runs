@@ -2,7 +2,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from agent.runs_slurm_agent import duration, observe, parse_estimates, parse_fairshare, parse_sacct, parse_squeue, requested_gpus
+from agent.runs_slurm_agent import allocation_metrics, duration, observe, parse_estimates, parse_fairshare, parse_sacct, parse_squeue, requested_gpus
 
 
 class SlurmAgentTest(unittest.TestCase):
@@ -43,6 +43,14 @@ class SlurmAgentTest(unittest.TestCase):
         self.assertIsNone(requested_gpus('cpu=4,mem=20G'))
         self.assertEqual(parse_fairshare('sample|0.75|\n','sample'),.75)
         self.assertIsNone(parse_fairshare('sample|unknown|\n','sample'))
+
+    def test_allocation_data_is_validated_and_missing_is_omitted(self):
+        self.assertEqual(allocation_metrics({'used_h':0,'total_h':100,'reset_ts':123}),{'cluster/alloc_used_h':0,'cluster/alloc_total_h':100,'cluster/alloc_reset_ts':123})
+        self.assertEqual(allocation_metrics({'used_h':float('nan'),'total_h':-1,'reset_ts':None}),{})
+        rows = parse_sacct('123|COMPLETED|0:0|01:00|02:00|None|Unknown|2026-01-01T00:00:00|2026-01-01T01:00:00|gres/gpu=4|gres/gpu=2', 0)
+        self.assertEqual(rows['123']['req_gpus'],4)
+        self.assertEqual(rows['123']['alloc_gpus'],2)
+        self.assertIn('end_ts',rows['123'])
 
 
 if __name__ == '__main__':

@@ -28,6 +28,7 @@ try:
             page.goto(f'http://127.0.0.1:{server.server_port}/?demo=1#/run/fno-navier-stokes/training-seed-01?id=demo-01', wait_until='networkidle')
             page.get_by_text('JOBS · 2 OBSERVED ATTEMPTS').wait_for()
             page.get_by_text('TIMEOUT RISK', exact=True).wait_for()
+            page.get_by_text('GPU·H', exact=False).first.wait_for()
             page.locator('.chart-plot').wait_for()
             assert page.locator('.checkpoint-marker').count() == 3
             page.get_by_text('last @30k', exact=False).wait_for()
@@ -62,10 +63,15 @@ try:
             page.get_by_text('−6H … +24H').wait_for()
             page.get_by_text('JOB 599999', exact=False).wait_for()
             assert page.locator('.queue-now').count() > 0
+            page.get_by_role('link', name='COST', exact=True).click()
+            page.get_by_text('ALLOCATION BURN').wait_for()
+            page.get_by_text('OVER BUDGET', exact=False).first.wait_for()
+            page.get_by_role('button', name='30 DAYS').click()
+            page.get_by_text('30-day accounting is unavailable', exact=False).wait_for()
             assert not errors, errors
         finally:
             browser.close()
-    print('PASS: attempts, checkpoints, lineage, GPU verdicts, fleet and queue views')
+    print('PASS: attempts, checkpoints, lineage, GPU verdicts, fleet, queue and cost views')
 finally:
     server.shutdown()
     server.server_close()

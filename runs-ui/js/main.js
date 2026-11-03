@@ -5,6 +5,7 @@ import { runView, metricChoices } from './views/run.js';
 import { compareView, compareMetric } from './views/compare.js';
 import { fleetView } from './views/fleet.js';
 import { queueView } from './views/queue.js';
+import { costView } from './views/cost.js';
 import { mountChart, ema } from './ui/chart.js';
 import { reconcileMetric } from './derive.js';
 import { checkpoints, childrenOf, lineageOf, parentOf, runMeta } from './lineage.js';
@@ -125,6 +126,9 @@ function render() {
       }
       drawRunChart(run, r.params, runs);
     }
+  } else if (r.parts[0] === 'cost') {
+    root.innerHTML = costView(runs,store,r.params);
+    addOfflineBanner(); desktopLayout(runs);
   } else if (r.parts[0] === 'queue') {
     root.innerHTML = queueView(runs,store);
     addOfflineBanner(); desktopLayout(runs);
@@ -172,6 +176,8 @@ root.addEventListener('click', (event) => {
   if (action === 'copy-resume') { const button = event.target.closest('[data-command]'), status = document.getElementById('copy-status'); if (!navigator.clipboard) { if (status) status.textContent = ' Copy unavailable'; } else navigator.clipboard.writeText(button.dataset.command).then(() => { if (status) status.textContent = ' Copied'; }).catch(() => { if (status) status.textContent = ' Copy unavailable'; }); }
   const seriesToggle = event.target.closest('[data-series]');
   if (seriesToggle) { const hidden = new Set((route().params.get('hidden') || '').split(',').filter(Boolean)); const slot = seriesToggle.dataset.series; if (hidden.has(slot)) hidden.delete(slot); else hidden.add(slot); setParams({hidden:[...hidden].join(',') || null}); }
+  const costPeriod = event.target.closest('[data-cost-period]');
+  if (costPeriod) setParams({period:costPeriod.dataset.costPeriod});
   if (action === 'identical') setParams({ identical: route().params.get('identical') === '1' ? null : '1' });
   if (action === 'edit-compare') { state.selecting = true; location.hash = '#/'; }
   if (action === 'theme') { state.theme = state.theme === 'system' ? 'light' : state.theme === 'light' ? 'dark' : 'system'; try { localStorage.setItem('runs.theme',state.theme); } catch {} applyPreferences(); render(); }

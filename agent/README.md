@@ -23,3 +23,7 @@ The native Trackio client has known offline recovery gaps. This observer does no
 `runs_init.runs_init` adds `runs_slurm` and `runs_meta` metadata to an existing Trackio initialization. Trackio 0.44.0 rejects user configuration keys beginning with `_`, so the names in the original design cannot work. It uses the native SDK and inherits its known initialization, offline replay, and shutdown limitations. **Do not insert it into valuable training jobs until those reliability gates are met.**
 
 The helper requests Trackio's automatic CPU and GPU sampling by default; pass `auto_log_cpu=False` or `auto_log_gpu=False` to opt out. The optional client-side dependencies and supported hardware must be installed and checked on each cluster. Missing or stale samples are shown as unknown, not zero.
+
+## Optional allocation observations
+
+If the site supplies trustworthy allocation figures, provide either `--allocation-file /path/to/allocation.json` (or `RUNS_ALLOCATION_FILE`) or `--allocation-command 'site-command arguments'` (or `RUNS_ALLOCATION_COMMAND`). The command runs without a shell and must return a JSON object such as `{"used_h": 120, "total_h": 1000, "reset_ts": 1800000000}`. Values are GPU-hours and the reset time is Unix seconds. Fields may be omitted when unavailable. The observer does not discover billing data or install this source; check its accuracy and site policy before using it.

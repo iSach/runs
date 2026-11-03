@@ -151,7 +151,7 @@ a { color: inherit; text-decoration: none; }
 .fleet-list { margin: 8px; border: 1px solid var(--frame); }
 .fleet-row { display: grid; grid-template-columns: minmax(140px,1fr) minmax(150px,2fr) auto auto; align-items: center; gap: 8px; padding: 8px; border-bottom: 1px solid var(--rule); }
 .fleet-heat { display: flex; height: 14px; gap: 1px; overflow: hidden; }.fleet-cell { display: inline-block; flex: 1 1 2px; min-width: 2px; height: 14px; }
-@media (min-width: 1024px) { .desktop-only { display: block; } .bottom-nav { grid-template-columns: repeat(4,1fr); } }
+@media (min-width: 1024px) { .desktop-only { display: block; } .bottom-nav { grid-template-columns: repeat(5,1fr); } }
 .queue-note { padding: 0 8px; color: var(--mute); }
 .queue-timeline { margin: 8px; border: 1px solid var(--frame); }
 .queue-row { padding: 8px; border-bottom: 1px solid var(--rule); }.queue-row small { color: var(--mute); }
@@ -159,3 +159,8 @@ a { color: inherit; text-decoration: none; }
 .queue-now { position: absolute; left: 20%; top: 0; bottom: 0; border-left: 2px solid var(--sel); z-index: 2; }
 .queue-segment { position: absolute; top: 3px; height: 14px; }.queue-segment.ran { background: var(--run); }.queue-segment.projected { background: var(--ground); border: 1px solid var(--run); }.queue-segment.waiting { background: repeating-linear-gradient(90deg, var(--rule) 0 1px, transparent 1px 4px); }.queue-segment.scheduled { border: 1px dashed var(--mute); background: var(--hollow); }
 .limit-tick { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--ink); }
+.cost-totals { display: grid; grid-template-columns: repeat(2,1fr); gap: 1px; background: var(--rule); margin-top: 8px; }.cost-totals span { padding: 6px; background: var(--panel); }
+.allocation { padding: 8px 0; border-bottom: 1px solid var(--rule); }.allocation small { color: var(--mute); }
+.config-table > .allocation { display: block; }
+.allocation-bar { position: relative; height: 14px; margin: 5px 0; border: 1px solid var(--frame); background: var(--hollow); }.allocation-used, .allocation-projected { position: absolute; top: 0; bottom: 0; }.allocation-used { left: 0; background: var(--ink); }.allocation-unknown { display: block; height: 100%; }
+.cost-period { display: flex !important; justify-content: flex-start !important; gap: 4px; }.cost-period button[aria-pressed="true"] { border-bottom: 3px solid var(--ink); }

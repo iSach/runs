@@ -1,6 +1,7 @@
 import { gpuIndices, sampleBuckets, timestamp } from '../derive.js';
 import { escapeHtml as e } from './helpers.js';
 import { formatAge, formatValue } from '../format.js';
+import { runCost } from '../cost.js';
 
 export function latestSystem(run) {
   const rows = (run.systemLogs || []).filter((row) => timestamp(row.timestamp) !== null && timestamp(row.timestamp) <= run.now + 60000).slice().sort((a,b) => timestamp(a.timestamp)-timestamp(b.timestamp));
@@ -59,7 +60,14 @@ export function systemCard(run) {
     return `<div class="gpu-detail"><strong>GPU${i}</strong><span>${Number.isFinite(util) ? `${formatValue(util)}%` : '—'} <span class="util-strip">${strip}</span></span><span>MEM ${Number.isFinite(used) && Number.isFinite(total) ? `${formatValue(used)}/${formatValue(total)} GiB` : '—'}</span><span>${Number.isFinite(temp) ? `${formatValue(temp)} °C` : '—'}</span><span>${Number.isFinite(power) ? `${formatValue(power)} W${Number.isFinite(limit) ? ` / ${formatValue(limit)} W` : ''}` : '—'}</span></div>`;
   }).join('');
   const age = latest ? formatAge(latest.timestamp,run.now) : 'no fresh samples';
-  const cpu = latest?.['cpu/utilization'], ram = latest?.['memory/percent'], net = latest?.['network/recv_mb_per_sec'];
+  const cpu = latest?.['cpu/utilization'], usedRam = latest?.['memory/used'], totalRam = latest?.['memory/total'], ram = Number.isFinite(latest?.['memory/percent']) ? latest['memory/percent'] : Number.isFinite(usedRam) && Number.isFinite(totalRam) && totalRam > 0 ? 100*usedRam/totalRam : null, net = latest?.['network/recv_mb_per_sec'];
   const wait = [...run.logs].reverse().find((row) => Number.isFinite(row['sys/data_wait_frac']))?.['sys/data_wait_frac'];
-  return `<section class="system-card"><div class="system-head"><strong>SYSTEM</strong><span>${indices.length ? `${indices.length} GPU${indices.length === 1 ? '' : 'S'} · ` : ''}${e(run.config?.runs_slurm?.node || 'node unknown')} · ${e(age)}</span></div><div class="system-verdict"><span class="state-icon ${verdict.code === 'HOT' ? 'tx-stale' : verdict.code === 'UNKNOWN' ? 'tx-unk' : verdict.code === 'IDLE' ? 'util-idle' : verdict.code === 'INPUT' ? 'tx-queue' : 'tx-run'}" aria-hidden="true"></span> <b>${e(verdict.code)}</b> · ${e(verdict.reason)}</div>${rows || '<p>No GPU samples recorded.</p>'}<div class="system-host"><span>CPU ${Number.isFinite(cpu) ? `${formatValue(cpu)}%` : '—'}</span><span>RAM ${Number.isFinite(ram) ? `${formatValue(ram)}%` : '—'}</span><span>DATA WAIT ${Number.isFinite(wait) ? `${formatValue(wait*100)}%` : '—'}</span><span>NET IN ${Number.isFinite(net) ? `${formatValue(net)} MB/s` : '—'}</span></div><div id="system-cost-totals"></div></section>`;
+  const cost = runCost(run,run.monitoringConfig || {}), fork = run.config?.runs_meta?.parent;
+  const steps = Number.isFinite(run.derived.lastStep) ? Math.max(0,run.derived.lastStep - (Number.isFinite(fork?.step) ? fork.step : 0)) : null;
+  const rate = cost.gpuHours > 0 && steps !== null ? steps/cost.gpuHours : null;
+  const gpu = Number.isFinite(cost.gpuHours) ? `${cost.estimated || cost.partial ? '~' : ''}${formatValue(cost.gpuHours)}${cost.partial ? ' partial' : ''}` : '—';
+  const energy = Number.isFinite(cost.energyKwh) ? `${formatValue(cost.energyKwh)} (${cost.energyMethod})${cost.partial ? ' partial' : ''}` : '—';
+  const wasted = Number.isFinite(cost.wastedGpuHours) ? `${formatValue(cost.wastedGpuHours)}${cost.wastedPartial ? ' partial estimate' : ' estimate'}` : '—';
+  const money = cost.currency ? ` · ${e(cost.currency.code)} ${formatValue(cost.currency.amount)}${cost.partial || cost.estimated ? ' estimate' : ''}` : '';
+  return `<section class="system-card"><div class="system-head"><strong>SYSTEM</strong><span>${indices.length ? `${indices.length} GPU${indices.length === 1 ? '' : 'S'} · ` : ''}${e(run.config?.runs_slurm?.node || 'node unknown')} · ${e(age)}</span></div><div class="system-verdict"><span class="state-icon ${verdict.code === 'HOT' ? 'tx-stale' : verdict.code === 'UNKNOWN' ? 'tx-unk' : verdict.code === 'IDLE' ? 'util-idle' : verdict.code === 'INPUT' ? 'tx-queue' : 'tx-run'}" aria-hidden="true"></span> <b>${e(verdict.code)}</b> · ${e(verdict.reason)}</div>${rows || '<p>No GPU samples recorded.</p>'}<div class="system-host"><span>CPU ${Number.isFinite(cpu) ? `${formatValue(cpu)}%` : '—'}</span><span>RAM ${Number.isFinite(ram) ? `${formatValue(ram)}%` : '—'}</span><span>DATA WAIT ${Number.isFinite(wait) ? `${formatValue(wait*100)}%` : '—'}</span><span>NET IN ${Number.isFinite(net) ? `${formatValue(net)} MB/s` : '—'}</span></div><div class="cost-totals"><span>GPU·H ${gpu}${money}</span><span>ENERGY ${energy} kWh</span><span>STEPS / GPU·H ${Number.isFinite(rate) ? `~${formatValue(rate)}` : '—'}</span><span>WASTED GPU·H ${wasted}</span></div><small>Cost estimates use observed scheduler jobs and sampled system metrics.</small></section>`;
 }

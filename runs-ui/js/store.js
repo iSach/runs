@@ -36,7 +36,7 @@ export class Store {
         }, null);
         if (!latest) return;
         const observedAt = latest['agent/observed_unix'] ? latest['agent/observed_unix'] * 1000 : (this.demo ? latest.timestamp : null);
-        scheduler[record.name] = { row: latest, observedAt, error: latest['agent/error'] === 1 };
+        scheduler[record.name] = { row: latest, logs, observedAt, error: latest['agent/error'] === 1 };
       }));
       const runsByProject = await Promise.all(projects.map(async (project) => {
         const [records, configs] = await Promise.all([this.api.getRunsForProject(project), this.api.getRunConfigs(project)]);
@@ -57,7 +57,7 @@ export class Store {
       this.offline = false;
       // Keep a bounded recent subset for the browser's offline cache. Charts
       // label this as cached data when a full history cannot be fetched.
-      if (!this.demo) write(SNAPSHOT_KEY, { ...this.data, runs: this.data.runs.map((run) => ({ ...run, logs: run.logs.slice(-20), systemLogs:run.systemLogs.slice(-20) })) });
+      if (!this.demo) write(SNAPSHOT_KEY, { ...this.data, scheduler:Object.fromEntries(Object.entries(this.data.scheduler).map(([key,value]) => [key,{...value,logs:value.logs.slice(-20)}])), runs: this.data.runs.map((run) => ({ ...run, logs: run.logs.slice(-20), systemLogs:run.systemLogs.slice(-20) })) });
     } catch (error) {
       this.error = error.message;
       this.data = this.data || (!this.demo && read(SNAPSHOT_KEY, null));
@@ -80,7 +80,7 @@ export class Store {
         scheduler: sched ? { observedAt: sched.observedAt, state, error: sched.error } : null,
         previousTerminal: this.terminal[id] });
       if (derived.terminal && this.terminal[id] !== derived.terminal) { this.terminal[id] = derived.terminal; terminalChanged = true; }
-      return { ...r, cluster, jobId, derived, system:systemVerdict(r.systemLogs,now,this.config.system,r.logs), history:reconcileLogs(r.logs), schedulerRows:sched?.row || {}, now, key: id };
+      return { ...r, cluster, jobId, derived, system:systemVerdict(r.systemLogs,now,this.config.system,r.logs), history:reconcileLogs(r.logs), schedulerRows:sched?.row || {}, monitoringConfig:this.config, now, key: id };
     });
     if (terminalChanged && !this.demo) write(TERMINAL_KEY, this.terminal);
     return runs;

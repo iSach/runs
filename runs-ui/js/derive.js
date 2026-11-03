@@ -53,7 +53,7 @@ export function schedulerState(code) { return STATE[code] || null; }
 export function reconcileLogs(rows = []) {
   const ordered = rows.map((row, order) => ({row, order, time:timestamp(row.timestamp)}))
     .sort((a,b) => (a.time ?? -Infinity) - (b.time ?? -Infinity) || a.order - b.order);
-  const attempts = [], current = {}, superseded = {};
+  const attempts = [], current = {}, superseded = {}, events = [];
   let attempt = null, previousStep = null;
   const startAttempt = (row, time, explicit) => {
     attempt = {index:attempts.length, jobId:row['_attempt/job_id'] ?? null,
@@ -71,6 +71,7 @@ export function reconcileLogs(rows = []) {
       attempt.lastStep = step;
       previousStep = step;
     }
+    if (row['_event/ckpt']) events.push({type:'checkpoint',step,timestamp:row.timestamp,attemptIndex:attempt.index});
     for (const [key,value] of Object.entries(row)) {
       if (key === 'step' || key === 'timestamp' || key.startsWith('_') || !Number.isFinite(value) || step === null) continue;
       const point = {step, value, timestamp:row.timestamp, attemptIndex:attempt.index};
@@ -80,7 +81,7 @@ export function reconcileLogs(rows = []) {
     }
   }
   const uncertain = ordered.some((item, index) => item.time === null || (index > 0 && item.time === ordered[index-1].time));
-  return { attempts, current:Object.fromEntries(Object.entries(current).map(([metric,points]) => [metric,[...points.values()].sort((a,b) => a.step-b.step)])), superseded, uncertain };
+  return { attempts, current:Object.fromEntries(Object.entries(current).map(([metric,points]) => [metric,[...points.values()].sort((a,b) => a.step-b.step)])), superseded, events, uncertain };
 }
 
 /** Reconcile one full metric series returned by get_metric_values. */

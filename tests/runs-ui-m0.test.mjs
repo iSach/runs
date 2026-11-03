@@ -13,7 +13,7 @@ test('demo exposes sixteen runs and representative scheduler states', async () =
   assert.equal(lists.flat().length, 16);
   const sched = await api.getLogs('_runs_sched', 'della');
   assert.equal(sched[0]['agent/heartbeat'], 1);
-  assert.ok(Object.keys(sched[0]).some((key) => key.startsWith('job/')));
+  assert.ok(sched.some((row) => Object.keys(row).some((key) => key.startsWith('job/'))));
   assert.deepEqual(await api.getAlerts(projects[0]), []);
 });
 

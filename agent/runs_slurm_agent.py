@@ -8,8 +8,10 @@ import argparse
 import datetime as dt
 import getpass
 import json
+import math
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -77,7 +79,7 @@ def parse_sacct(text, now):
         fields = line.split('|')
         if len(fields) < 9:
             raise ValueError('unexpected sacct row format')
-        job, state, exit_code, elapsed, limit, reason, submit, start, _end = fields[:9]
+        job, state, exit_code, elapsed, limit, reason, submit, start, end = fields[:9]
         state = normal_state(state)
         if not JOB_ID.fullmatch(job) or state not in STATES:
             continue
@@ -93,6 +95,13 @@ def parse_sacct(text, now):
             gpus = requested_gpus(fields[9])
             if gpus is not None:
                 jobs[job]['req_gpus'] = gpus
+        if len(fields) > 10:
+            gpus = requested_gpus(fields[10])
+            if gpus is not None:
+                jobs[job]['alloc_gpus'] = gpus
+        ended = epoch(end)
+        if ended is not None and state in ('COMPLETED','FAILED','TIMEOUT','OUT_OF_MEMORY','CANCELLED','NODE_FAIL','PREEMPTED'):
+            jobs[job]['end_ts'] = ended
         if '_' in job:
             jobs[job]['array_parent'] = int(job.split('_',1)[0])
         if state == 'PENDING':
@@ -158,7 +167,7 @@ def observe(user, now=None, runner=subprocess.run):
     row = {'agent/heartbeat': 1, 'agent/version': 1, 'agent/observed_unix': now}
     queries = [
         ['squeue', '-u', user, '-h', '-o', '%i|%T|%r|%M|%l|%V'],
-        ['sacct', '-u', user, '-S', 'now-7days', '-n', '-P', '-X', '-o', 'JobIDRaw,State,ExitCode,Elapsed,Timelimit,Reason,Submit,Start,End,ReqTRES'],
+        ['sacct', '-u', user, '-S', 'now-7days', '-n', '-P', '-X', '-o', 'JobIDRaw,State,ExitCode,Elapsed,Timelimit,Reason,Submit,Start,End,ReqTRES,AllocTRES'],
     ]
     try:
         current = runner(queries[0], capture_output=True, text=True, timeout=8, check=True).stdout
@@ -188,15 +197,47 @@ def observe(user, now=None, runner=subprocess.run):
     return row
 
 
+def allocation_metrics(data):
+    """Validate optional site-provided allocation facts; omit missing values."""
+    if not isinstance(data,dict):
+        raise ValueError('allocation source must return an object')
+    result = {}
+    for source, target in (('used_h','cluster/alloc_used_h'),('total_h','cluster/alloc_total_h')):
+        value = data.get(source)
+        if isinstance(value,(int,float)) and not isinstance(value,bool) and math.isfinite(value) and value >= 0 and (source != 'total_h' or value > 0):
+            result[target] = value
+    reset = data.get('reset_ts')
+    if isinstance(reset,(int,float)) and not isinstance(reset,bool) and math.isfinite(reset) and reset > 0:
+        result['cluster/alloc_reset_ts'] = int(reset)
+    return result
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cluster', default=os.environ.get('RUNS_CLUSTER') or os.environ.get('SLURM_CLUSTER_NAME'))
     parser.add_argument('--user', default=getpass.getuser())
     parser.add_argument('--dry-run', action='store_true', help='Print the observation without importing Trackio or sending data')
+    allocation = parser.add_mutually_exclusive_group()
+    allocation.add_argument('--allocation-file', default=os.environ.get('RUNS_ALLOCATION_FILE'), help='Optional owner-supplied JSON allocation facts')
+    allocation.add_argument('--allocation-command', default=os.environ.get('RUNS_ALLOCATION_COMMAND'), help='Optional site command returning JSON allocation facts; executed without a shell')
     args = parser.parse_args(argv)
     if not args.cluster:
         parser.error('set RUNS_CLUSTER or pass --cluster')
     row = observe(args.user)
+    try:
+        if args.allocation_file:
+            with open(args.allocation_file, encoding='utf-8') as file:
+                row.update(allocation_metrics(json.load(file)))
+        elif args.allocation_command:
+            command = shlex.split(args.allocation_command)
+            if not command:
+                raise ValueError('allocation command is empty')
+            result = subprocess.run(command, capture_output=True, text=True, timeout=8, check=True)
+            if len(result.stdout) > 65536:
+                raise ValueError('allocation output too large')
+            row.update(allocation_metrics(json.loads(result.stdout)))
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print(f'Allocation data unavailable: {type(exc).__name__}', file=sys.stderr)
     if args.dry_run:
         print(json.dumps({'cluster': args.cluster, 'metrics': row}, sort_keys=True))
     else:

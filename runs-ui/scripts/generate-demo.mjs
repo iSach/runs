@@ -64,11 +64,13 @@ for (let i = 0; i < 16; i++) {
   data.projects[projects[p]].push({ id: `demo-${String(i + 1).padStart(2, '0')}`, name: `training-seed-${String(i + 1).padStart(2, '0')}`, created_at: new Date(snapshot - 86400000).toISOString(), config, logs, systemLogs });
   scheduler[cluster][`job/${jobId}/state`] = state;
   scheduler[cluster][`job/${jobId}/reason`] = state === 1 ? 2 : 0;
-  scheduler[cluster][`job/${jobId}/elapsed_s`] = state === 1 ? 0 : 7200;
+  scheduler[cluster][`job/${jobId}/elapsed_s`] = state === 1 ? 0 : i === 0 ? 2040 : [3,4,5,6,7,8,9].includes(state) ? 3600 : 7200;
   scheduler[cluster][`job/${jobId}/limit_s`] = i === 0 ? 10800 : 86400;
   scheduler[cluster][`job/${jobId}/req_time_s`] = i === 0 ? 10800 : 86400;
   scheduler[cluster][`job/${jobId}/req_gpus`] = i === 0 ? 4 : 1;
-  if (state !== 1) scheduler[cluster][`job/${jobId}/start_ts`] = Math.floor((snapshot - 7200000) / 1000);
+  if (state !== 1) scheduler[cluster][`job/${jobId}/alloc_gpus`] = i === 0 ? 4 : 1;
+  if (state !== 1) scheduler[cluster][`job/${jobId}/start_ts`] = Math.floor((snapshot - (i === 0 ? 2040000 : 7200000)) / 1000);
+  if ([3,4,5,6,7,8,9].includes(state)) scheduler[cluster][`job/${jobId}/end_ts`] = Math.floor((snapshot - 3600000) / 1000);
   scheduler[cluster][`job/${jobId}/exit`] = state === 5 || state === 6 ? 1 : 0;
   if (state === 1) { scheduler[cluster][`job/${jobId}/queued_s`] = 900; scheduler[cluster][`job/${jobId}/est_start_s`] = 9360; scheduler[cluster][`job/${jobId}/queue_pos`] = i - 9; }
 }
@@ -78,11 +80,20 @@ scheduler.della['job/599999/queued_s'] = 3600;
 scheduler.della['job/599999/est_start_s'] = 7200;
 scheduler.della['job/599999/req_gpus'] = 1;
 scheduler.della['job/599999/req_time_s'] = 14400;
+scheduler.della['job/5318799/state'] = 5;
+scheduler.della['job/5318799/elapsed_s'] = 7200;
+scheduler.della['job/5318799/alloc_gpus'] = 4;
+scheduler.della['job/5318799/start_ts'] = Math.floor((snapshot - 9240000)/1000);
+scheduler.della['job/5318799/end_ts'] = Math.floor((snapshot - 2040000)/1000);
 for (const cluster of clusters) {
   const timestamp = new Date(snapshot - (cluster === 'narval' ? 180 : 1) * 60000).toISOString();
   scheduler[cluster]['agent/observed_unix'] = Date.parse(timestamp)/1000;
   scheduler[cluster]['cluster/fairshare'] = .83;
-  data.projects._runs_sched.push({ id: `scheduler-${cluster}`, name: cluster, created_at: timestamp, config: {}, logs: [{ step: 1, timestamp, ...scheduler[cluster] }] });
+  scheduler[cluster]['cluster/alloc_used_h'] = cluster === 'della' ? 600 : 300;
+  scheduler[cluster]['cluster/alloc_total_h'] = 1000;
+  scheduler[cluster]['cluster/alloc_reset_ts'] = Math.floor((snapshot + 10*86400000)/1000);
+  const prior = new Date(Date.parse(timestamp)-86400000).toISOString();
+  data.projects._runs_sched.push({ id: `scheduler-${cluster}`, name: cluster, created_at: prior, config: {}, logs: [{step:0,timestamp:prior,'agent/heartbeat':1,'agent/observed_unix':Date.parse(prior)/1000,'cluster/alloc_used_h':cluster === 'della' ? 400 : 250}, { step: 1, timestamp, ...scheduler[cluster] }] });
 }
 const output = new URL('../fixtures/demo.json', import.meta.url);
 await writeFile(output, `${JSON.stringify(data, null, 2)}\n`);
