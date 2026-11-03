@@ -79,6 +79,16 @@ for n in (1, 2):
             page.get_by_role('button', name='SELECT', exact=True).click()
             page.get_by_label('Select training-seed-01').click()
             assert page.get_by_text('1 SELECTED · PICK 2–4').is_visible()
+            page.locator('.run-link').first.click()
+            page.locator('.chart-plot').wait_for()
+            page.locator('.chart-plot').focus()
+            page.keyboard.press('ArrowRight')
+            assert 'step=' in page.url
+            page.keyboard.press('Escape')
+            assert 'step=' not in page.url
+            page.get_by_role('button', name='EXPAND ⤢').click()
+            assert page.locator('.chart-expanded').is_visible()
+            page.get_by_role('button', name='CLOSE ×').click()
             page.goto(url + '/', wait_until='networkidle')
             page.get_by_text('EXPERIMENT MONITOR').wait_for()
             assert page.locator('.run-link').count() == 2
