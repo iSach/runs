@@ -70,6 +70,8 @@ body {
 :focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
 
 /* ---------- state textures (apply to any box) ---------- */
+.tx { display: inline-block; width: 12px; height: 12px; flex: none; vertical-align: middle; }
+.tx-bar { width: 4px; height: 100%; }
 .tx-run   { background: var(--run); }
 .tx-stale { background: repeating-linear-gradient(-45deg, var(--stale) 0 3px, var(--stripe2) 3px 5px); }
 .tx-unk   { background-color: var(--hollow);
@@ -84,11 +86,14 @@ body {
 .tx-loading { background-image: repeating-linear-gradient(0deg, var(--rule) 0 2px, transparent 2px 4px); }
 
 /* ---------- code chips ---------- */
-.chip { flex: none; font-size: 8.5px; font-weight: 700; letter-spacing: .04em; padding: 0 3px; line-height: 13px; white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; height: 13px; flex: none; font-size: 8.5px; font-weight: 700; letter-spacing: .04em; padding: 0 4px; line-height: 13px; white-space: nowrap; }
 .chip-stale { background: var(--stale); color: var(--staleOn); }
 .chip-unk   { color: var(--unk); box-shadow: inset 0 0 0 1px var(--unk); background: var(--hollow); }
 .chip-fail  { background: var(--fail); color: var(--failOn); }
-.chip-queue, .chip-done { color: var(--mute); box-shadow: inset 0 0 0 1px var(--rule); }
+.chip-queue { background: var(--hollow); color: var(--mute); outline: 1px dashed var(--mute); outline-offset: -1px; }
+.chip-done { background: var(--hollow); color: var(--ink); box-shadow: inset 0 0 0 1px var(--frame); }
+.chip-inv { background: var(--inv); color: var(--invOn); }
+.chip-sel { background: var(--sel); color: var(--selOn); }
 
 /* ---------- compare line styles (SVG) ---------- */
 .ls-0 { stroke: var(--series-0); }

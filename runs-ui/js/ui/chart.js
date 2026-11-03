@@ -1,4 +1,4 @@
-import { escapeHtml as e } from './helpers.js';
+import { escapeHtml as e, seriesMarker } from './helpers.js';
 import { formatStep, formatValue } from '../format.js';
 
 export function nearestIndex(points, step) {
@@ -55,12 +55,6 @@ export function niceTicks(min, max, log = false) {
   return out;
 }
 
-function marker(slot, x, y, size = 9) {
-  const half = size / 2;
-  if (slot === 1) return `<circle cx="${x}" cy="${y}" r="${half}" class="marker ls-${slot}"/>`;
-  if (slot === 2) return `<path d="M${x} ${y-half} L${x+half} ${y} L${x} ${y+half} L${x-half} ${y}Z" class="marker ls-${slot}"/>`;
-  return `<rect x="${x-half}" y="${y-half}" width="${size}" height="${size}" class="marker ls-${slot}${slot === 3 ? ' hollow' : ''}"/>`;
-}
 function htmlMarker(slot, x, y) { return `<span class="plot-marker plot-marker-${slot}" style="left:${x / 10}%;top:${y / 10}%" aria-hidden="true"></span>`; }
 
 /** Create one chart. Calling destroy removes its event listeners and DOM. */
@@ -113,9 +107,9 @@ export function mountChart(host, { series = [], selectedStep = null, onSelect = 
       const point = s.points[idx];
       const beyond = selected != null && s.points.length && (selected > s.points.at(-1).step || selected < s.points[0].step);
       const label = beyond ? (selected > s.points.at(-1).step ? `ends ${formatStep(s.points.at(-1).step)}` : `starts ${formatStep(s.points[0].step)}`) : point && selected != null && point.step !== selected ? `@${formatStep(point.step)}` : '';
-      return `<div class="chart-value"><svg viewBox="0 0 30 12" aria-hidden="true"><path d="M0 6H30" class="chart-line ls-${s.slot}"/>${marker(s.slot,15,6,6)}</svg><span>${e(s.name)} <small>${e(label)}</small></span><strong>${beyond ? '—' : formatValue(point?.value)}${!beyond && minimum !== null && point?.value === minimum ? ' <small>MIN</small>' : ''}</strong></div>`;
+      return `<div class="chart-value"><svg viewBox="0 0 30 12" aria-hidden="true"><path d="M0 6H30" class="chart-line ls-${s.slot}"/>${seriesMarker(s.slot,15,6,6)}</svg><span>${e(s.name)} <small>${e(label)}</small></span><strong>${beyond ? '—' : formatValue(point?.value)}${!beyond && minimum !== null && point?.value === minimum ? ' <span class="chip chip-inv">MIN</span>' : ''}</strong></div>`;
     }).join('');
-    readout.innerHTML = `<div class="readout-head">${!all.length ? 'NO STEPS YET' : selected == null ? `LATEST · STEP ${formatStep(maxStep)}` : `STEP ${formatStep(selected)}${pin !== null && hover === null ? ' · PINNED' : ''}`} ${selected == null ? '' : '<button data-clear type="button">CLEAR ×</button>'}</div>${rows}`;
+    readout.innerHTML = `<div class="readout-head">${!all.length ? 'NO STEPS YET' : selected == null ? `LATEST · STEP ${formatStep(maxStep)}` : `<span><span class="chip chip-sel">STEP ${formatStep(selected)}</span>${pin !== null && hover === null ? ' · PINNED' : ''}</span>`} ${selected == null ? '' : '<button data-clear type="button">CLEAR ×</button>'}</div>${rows}`;
   }
   function stepAt(clientX) { const rect = plot.getBoundingClientRect(); const t = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)); const target = minStep + t * (maxStep - minStep); return densest[nearestIndex(densest, target)]?.step ?? null; }
   function select(step) { pin = step; hover = null; onSelect(step); draw(); }

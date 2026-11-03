@@ -1,4 +1,14 @@
 export function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+export function seriesMarker(slot, x, y, size = 9) {
+  const half = size / 2;
+  if (slot === 1) return `<circle cx="${x}" cy="${y}" r="${half}" class="marker ls-${slot}"/>`;
+  if (slot === 2) return `<path d="M${x} ${y-half} L${x+half} ${y} L${x} ${y+half} L${x-half} ${y}Z" class="marker ls-${slot}"/>`;
+  return `<rect x="${x-half}" y="${y-half}" width="${size}" height="${size}" class="marker ls-${slot}${slot === 3 ? ' hollow' : ''}"/>`;
+}
+export function seriesSwatch(slot) {
+  slot = Number.isInteger(slot) && slot >= 0 && slot <= 3 ? slot : 0;
+  return `<svg class="compare-symbol slot-${slot}" viewBox="0 0 30 12" aria-hidden="true"><path d="M0 6H30" class="chart-line ls-${slot}"/>${seriesMarker(slot,15,6,6)}</svg>`;
+}
 export function metricRows(run, name) { return run.logs.filter((row) => Number.isFinite(row[name])).map((row) => ({ step: row.step, value: row[name], timestamp: row.timestamp })); }
 export function selectedMetric(run, choice = 'val') {
   const meta = run.config?.runs_meta || run.config?._runs;

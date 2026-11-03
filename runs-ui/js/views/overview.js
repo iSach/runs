@@ -14,7 +14,7 @@ export function overview(runs, state, store) {
     const info = store.data.scheduler[name], at = info.observedAt ? new Date(info.observedAt).getTime() : null;
     const age = at == null ? 'unknown' : formatAge(at, store.offline || store.demo ? store.data.snapshotAt : Date.now());
     const lost = at === null || (store.offline || store.demo ? store.data.snapshotAt : Date.now()) - at > (store.config.thresholds?.syncLostMin ?? 15) * 60000 || info.error;
-    return `${e(name)} ${lost ? 'lost ' : ''}${at == null ? 'unknown' : age}`;
+    return lost ? `<span><i class="state-icon tx-unk" aria-hidden="true"></i> ${e(name)} NO DATA ${e(age)}</span>` : `${e(name)} ${e(age)}`;
   }).join(' · ') : 'Scheduler unavailable';
   let lastGroup = '';
   const rows = found.map((run) => {
@@ -23,7 +23,7 @@ export function overview(runs, state, store) {
     const metric = selectedMetric(run, state.value), vals = metricRows(run, metric), latest = vals.at(-1)?.value;
     const picked = state.compare.some((r) => r.key === run.key);
     const label = `${run.name}, ${run.derived.code}, step ${run.derived.lastStep ?? 'unknown'}`;
-    return `${header}<div class="ledger-row row-${s}"><span class="row-texture tx-${s}" aria-hidden="true"></span>${state.selecting ? `<button class="pick" data-pick="${e(run.key)}" aria-label="${picked ? 'Remove' : 'Select'} ${e(run.name)}" aria-pressed="${picked}">${picked ? '■' : '□'}</button>` : ''}<a class="run-link" href="${hrefRun(run)}" aria-label="${e(label)}"><span class="run-name">${e(run.name)} <span class="chip chip-${s}">${e(run.derived.code)}</span></span><span>${formatStep(run.derived.lastStep)}</span><span>${formatAge(run.derived.lastLogAt, run.now)}</span><strong>${formatValue(latest)}</strong>${sparkline(vals, s)}</a></div>`;
+    return `${header}<div class="ledger-row row-${s}${state.selecting ? ' selecting' : ''}"><span class="row-texture tx tx-bar tx-${s}" aria-hidden="true"></span>${state.selecting ? `<button class="pick" data-pick="${e(run.key)}" aria-label="${picked ? 'Remove' : 'Select'} ${e(run.name)}" aria-pressed="${picked}">${picked ? '■' : '□'}</button>` : ''}<a class="run-link" href="${hrefRun(run)}" aria-label="${e(label)}"><span class="run-name"><span class="run-title">${e(run.name)}</span><span class="chip chip-${s}">${e(run.derived.code)}</span></span><span>${formatStep(run.derived.lastStep)}</span><span>${formatAge(run.derived.lastLogAt, run.now)}</span><strong>${formatValue(latest)}</strong>${sparkline(vals, s)}</a></div>`;
   }).join('');
   return `<header class="top"><div class="top-line"><strong>RUNS</strong><span>${store.demo ? 'DEMO · SYNTHETIC' : store.offline ? 'OFFLINE SNAPSHOT' : 'EXPERIMENT MONITOR'}</span><button data-action="theme" aria-label="Change theme">◐</button><button data-action="density" aria-label="Change row density">${state.density === 'comfy' ? 'COMFY' : 'COMPACT'}</button><button data-action="select">${state.selecting ? 'CANCEL' : 'SELECT'}</button></div><div class="cluster-line">${clusterLine}</div><div class="fleet" aria-label="${filters.map(([s, label]) => `${label} ${counts[s]}`).join(', ')}">${filters.map(([s]) => counts[s] ? `<div class="tx-${s}" style="flex:${counts[s]}" aria-hidden="true"></div>` : '').join('')}</div></header>
   ${store.offline ? `<div class="offline hatch">OFFLINE · snapshot ${e(new Date(store.data?.snapshotAt || Date.now()).toLocaleTimeString())} · ages as of snapshot <button data-action="retry">RETRY</button></div>` : ''}

@@ -14,8 +14,9 @@ export function runView(run, params, selected) {
   const total = Number((run.config?.runs_meta || run.config?._runs)?.total_steps), percentage = total > 0 && Number.isFinite(d.lastStep) ? Math.min(100, Math.max(0, 100*d.lastStep/total)) : null;
   const config = Object.entries(run.config || {}).filter(([key]) => !key.startsWith('_') && !['runs_meta','runs_slurm'].includes(key));
   const visibleConfig = params.get('config') === 'all' ? config : config.slice(0, 10);
+  const schedulerTexture = !d.schedulerFresh ? 'unk' : ['PENDING','CONFIGURING'].includes(d.schedulerState) ? 'queue' : ['RUNNING','COMPLETING'].includes(d.schedulerState) ? 'run' : d.schedulerState === 'COMPLETED' ? 'done' : ['FAILED','TIMEOUT','OUT_OF_MEMORY','CANCELLED','NODE_FAIL','PREEMPTED'].includes(d.schedulerState) ? 'fail' : 'unk';
   const signals = [
-    ['SCHED', d.schedulerFresh ? d.schedulerState || 'NO JOB' : d.terminal ? `Last known ${d.terminal} · cluster unavailable` : run.jobId ? 'Unknown · cluster unavailable' : 'Local run', d.schedulerFresh ? d.state : 'unk'],
+    ['SCHED', d.schedulerFresh ? d.schedulerState || 'NO JOB' : d.terminal ? `Last known ${d.terminal} · cluster unavailable` : run.jobId ? 'Unknown · cluster unavailable' : 'Local run', schedulerTexture],
     ['PROG', d.lastLogAt ? `Last metric data received ${formatAge(d.lastLogAt,run.now)} ago` : 'No progress recorded', d.progressFresh ? 'run' : 'unk'],
     ['SYNC', d.schedulerAt ? `Cluster observation ${formatAge(d.schedulerAt,run.now)} ago${d.schedulerFresh ? '' : ' · stale'}` : 'No cluster observation', d.schedulerFresh ? 'run' : 'unk'],
     ['STEP', `${formatStep(d.lastStep)} / ${Number.isFinite(total) && total > 0 ? formatStep(total) : '—'}${percentage === null ? '' : ` · ${percentage.toFixed(1)}%`}`, null],
