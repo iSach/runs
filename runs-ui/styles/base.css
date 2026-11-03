@@ -1,8 +1,40 @@
-main { max-width: 52rem; margin: auto; padding: 1rem; }
-h1 { font-size: 18px; letter-spacing: .06em; }
-h1 span { font-size: 10px; color: var(--mute); }
-h2 { font-size: 12px; letter-spacing: .06em; }
-section { margin: 1rem 0; padding: 1rem; border: 1px solid var(--frame); background: var(--panel); }
-ul { margin: 0; padding-left: 1.25rem; }
-li { padding: .25rem 0; }
-button { min-height: 40px; padding: 0 1rem; color: var(--ink); background: var(--panel); border: 1px solid var(--frame); cursor: pointer; font: inherit; }
+* { box-sizing: border-box; }
+body { padding-bottom: calc(46px + env(safe-area-inset-bottom)); }
+button, input, select { font: inherit; color: var(--ink); }
+button, select { cursor: pointer; }
+button { border: 1px solid var(--rule); background: var(--panel); min-height: 32px; }
+a { color: inherit; text-decoration: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+.top { padding: 10px; background: var(--panel); border-bottom: 1px solid var(--frame); }
+.top-line { display: flex; align-items: center; gap: 10px; }
+.top-line strong { font-size: 18px; letter-spacing: .06em; }
+.top-line span { font-size: 9px; color: var(--mute); flex: 1; }
+.cluster-line { font-size: 9px; color: var(--mute); padding: 7px 0; }
+.fleet { display: flex; height: 12px; border: 1px solid var(--frame); }
+.controls { padding: 10px; }
+.search { display: flex; align-items: center; gap: 8px; padding: 0 10px; height: 40px; background: var(--panel); border: 1px solid var(--frame); }
+.search input { width: 100%; min-width: 0; border: 0; background: transparent; font-size: 16px; outline: 0; }
+.filters { display: grid; grid-template-columns: repeat(6,1fr); margin-top: 8px; }
+.filters button { min-width: 0; padding: 5px 1px; }
+.filters button.active { box-shadow: inset 0 -3px var(--ink), inset 0 0 0 1px var(--frame); }
+.filters small { display: block; font-size: 8px; }
+.filter-top { display: flex; justify-content: center; align-items: center; gap: 3px; font-weight: 700; font-size: 13px; }
+.filter-top i { display: inline-block; width: 10px; height: 10px; }
+.control-row { display: flex; justify-content: space-between; gap: 5px; margin-top: 8px; font-size: 9px; }
+.control-row select { max-width: 48vw; min-height: 34px; background: var(--panel); border: 1px solid var(--rule); }
+.result-label { font-size: 9px; padding-top: 8px; }
+.ledger-head, .run-link { display: grid; grid-template-columns: minmax(0,1fr) 36px 42px 50px 50px; align-items: center; gap: 6px; }
+.ledger-head { height: 22px; padding: 0 8px 0 15px; color: var(--mute); font-size: 8px; border-block: 1px solid var(--rule); }
+.group-title { height: 18px; padding: 3px 10px; background: var(--group); font-size: 8.5px; font-weight: 700; letter-spacing: .1em; }
+.ledger-row { display: flex; height: 26px; border-bottom: 1px solid var(--rule); background: var(--rowAbn); }
+.row-run { background: var(--rowRun); } .row-queue, .row-done { background: var(--rowDim); }
+.row-texture { width: 7px; flex: none; }
+.run-link { flex: 1; min-width: 0; padding: 0 8px; font-size: 10px; }
+.run-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+.run-link strong { font-size: 11px; } .spark { width: 50px; height: 14px; }
+.pick { min-height: 0; width: 24px; padding: 0; border: 0; }
+.bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: 1fr 1fr; height: calc(46px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: var(--panel); border-top: 1px solid var(--frame); z-index: 5; }
+.bottom-nav a { text-align: center; padding: 14px 0; font-weight: 700; }
+.selection-bar { position: fixed; left: 0; right: 0; bottom: calc(46px + env(safe-area-inset-bottom)); background: var(--inv); color: var(--invOn); padding: 12px; z-index: 4; display: flex; justify-content: space-between; }
+.empty, .loading, .offline { padding: 15px; border: 1px solid var(--rule); }
+.empty button, .offline button { min-height: 44px; }

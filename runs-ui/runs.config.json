@@ -1,0 +1,7 @@
+{
+  "pollSeconds": {"overview": 30, "run": 15, "sched": 60},
+  "thresholds": {"syncLostMin": 15, "staleMinFloorMin": 15, "staleCadenceFactor": 3},
+  "clusters": [],
+  "projects": {},
+  "metricAliases": {"train/loss": ["train/loss", "loss"], "val/loss": ["val/loss", "eval/loss"]}
+}

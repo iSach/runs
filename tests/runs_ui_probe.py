@@ -68,11 +68,20 @@ for n in (1, 2):
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(url + '/?demo=1', wait_until='networkidle')
-            page.get_by_text('DEMO · synthetic data').wait_for()
-            assert page.locator('#projects li').count() == 3
+            page.get_by_text('DEMO · SYNTHETIC').wait_for()
+            assert page.locator('.run-link').count() == 16
+            page.get_by_role('button', name='STALE').click()
+            assert page.locator('.run-link').count() == 1
+            page.get_by_role('button', name='STALE').click()
+            page.get_by_label('Search runs').fill('training-seed-01')
+            assert page.locator('.run-link').count() == 1
+            page.get_by_label('Search runs').fill('')
+            page.get_by_role('button', name='SELECT', exact=True).click()
+            page.get_by_label('Select training-seed-01').click()
+            assert page.get_by_text('1 SELECTED · PICK 2–4').is_visible()
             page.goto(url + '/', wait_until='networkidle')
-            page.get_by_text('LIVE · connected to Trackio').wait_for()
-            assert page.locator('#projects li').count() == 1
+            page.get_by_text('EXPERIMENT MONITOR').wait_for()
+            assert page.locator('.run-link').count() == 2
             assert not errors, errors
             browser.close()
         print('PASS: CLI serves the frontend; phone-sized demo and live API probe render without page errors')

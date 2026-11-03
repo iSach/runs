@@ -1,0 +1,78 @@
+import { deriveRun } from './derive.js';
+
+const SNAPSHOT_KEY = 'runs.snapshot';
+const TERMINAL_KEY = 'runs.terminal';
+function read(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }
+function write(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode or quota */ } }
+export const keyFor = (project, id) => JSON.stringify([project, id]);
+
+export class Store {
+  constructor(api, { demo = false, config = {} } = {}) {
+    this.api = api; this.demo = demo; this.config = config; this.listeners = new Set();
+    this.data = null; this.offline = false; this.loading = true; this.terminal = demo ? {} : read(TERMINAL_KEY, {});
+    this.timer = null; this.pending = null;
+  }
+  subscribe(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  notify() { for (const fn of this.listeners) fn(); }
+  async refresh() {
+    if (this.pending) return this.pending;
+    this.pending = this.load().finally(() => { this.pending = null; });
+    return this.pending;
+  }
+  async load() {
+    try {
+      const all = await this.api.getAllProjects();
+      const projects = all.filter((p) => !p.startsWith('_'));
+      const schedRecords = all.includes('_runs_sched') ? await this.api.getRunsForProject('_runs_sched') : [];
+      const scheduler = {};
+      await Promise.all(schedRecords.map(async (record) => {
+        const logs = await this.api.getLogs('_runs_sched', record.name, record.id);
+        const latest = logs.at(-1);
+        if (!latest) return;
+        const observedAt = latest['agent/observed_unix'] ? latest['agent/observed_unix'] * 1000 : (this.demo ? latest.timestamp : null);
+        scheduler[record.name] = { row: latest, observedAt, error: latest['agent/error'] === 1 };
+      }));
+      const runsByProject = await Promise.all(projects.map(async (project) => {
+        const [records, configs] = await Promise.all([this.api.getRunsForProject(project), this.api.getRunConfigs(project)]);
+        return Promise.all(records.map(async (record) => ({ project, ...record, config: configs[record.id] ?? {}, logs: await this.api.getLogs(project, record.name, record.id) })));
+      }));
+      const snapshotAt = this.demo ? Date.parse('2026-11-02T16:00:00Z') : Date.now();
+      this.data = { projects, scheduler, runs: runsByProject.flat(), snapshotAt };
+      this.offline = false;
+      if (!this.demo) write(SNAPSHOT_KEY, this.data);
+    } catch (error) {
+      this.error = error.message;
+      this.data = this.data || (!this.demo && read(SNAPSHOT_KEY, null));
+      this.offline = true;
+    }
+    this.loading = false; this.notify();
+  }
+  models() {
+    if (!this.data) return [];
+    const now = this.offline || this.demo ? this.data.snapshotAt : Date.now();
+    let terminalChanged = false;
+    const runs = this.data.runs.map((r) => {
+      const slurm = r.config?._slurm || {};
+      const cluster = slurm.cluster || r.config?.cluster || null;
+      const jobId = slurm.job_id || r.config?.slurm_job_id || null;
+      const sched = this.data.scheduler[cluster];
+      const state = sched?.row?.[`job/${jobId}/state`];
+      const id = keyFor(r.project, r.id);
+      const derived = deriveRun({ jobId, logs: r.logs, now, thresholds: this.config.thresholds,
+        scheduler: sched ? { observedAt: sched.observedAt, state, error: sched.error } : null,
+        previousTerminal: this.terminal[id] });
+      if (derived.terminal && this.terminal[id] !== derived.terminal) { this.terminal[id] = derived.terminal; terminalChanged = true; }
+      return { ...r, cluster, jobId, derived, now, key: id };
+    });
+    if (terminalChanged && !this.demo) write(TERMINAL_KEY, this.terminal);
+    return runs;
+  }
+  start() {
+    const tick = () => { if (!document.hidden) this.refresh(); };
+    this.visibilityHandler = () => { if (!document.hidden) this.refresh(); };
+    document.addEventListener('visibilitychange', this.visibilityHandler);
+    this.timer = setInterval(tick, (this.config.pollSeconds?.run ?? 15) * 1000);
+    this.refresh();
+  }
+  stop() { clearInterval(this.timer); document.removeEventListener('visibilitychange', this.visibilityHandler); }
+}
