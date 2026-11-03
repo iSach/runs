@@ -72,6 +72,7 @@ body.selecting { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 .checkpoint-marker.resumed { color: var(--sel); }
 .fork-label { position: absolute; top: 0; transform: translateX(-50%); background: var(--panel); color: var(--mute); font-size: 9px; white-space: nowrap; }
 .fork-branch { color: var(--mute); }.chip-fork { color: var(--mute); outline: 1px solid var(--rule); outline-offset: -1px; }
+.chip-verdict { color: var(--ink); outline: 1px solid var(--frame); outline-offset: -1px; background: var(--panel); }
 .row-context .run-name { opacity: .65; }
 .superseded-value { color: var(--mute); font-size: 10px; padding: 3px 0 0 38px; }
 .marker { vector-effect: non-scaling-stroke; stroke-width: 1.5; }
@@ -152,6 +153,7 @@ body.selecting { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 .cluster-system > div { display: flex; gap: 6px; align-items: center; }
 .cluster-cells { display: inline-flex; gap: 1px; min-width: 6px; max-width: 96px; }
 .cluster-cells .system-cell { width: 6px; min-width: 6px; }
+.cluster-summary .util-idle { background-image: none; }
 .system-card { margin: 8px 10px; padding: 8px; border: 1px solid var(--frame); background: var(--panel); }
 .system-head, .system-verdict { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; }
 .system-head span { color: var(--mute); }
