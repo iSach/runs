@@ -3,7 +3,7 @@ import { Store } from './store.js';
 import { overview } from './views/overview.js';
 import { runView, metricChoices } from './views/run.js';
 import { compareView, compareMetric } from './views/compare.js';
-import { mountChart } from './ui/chart.js';
+import { mountChart, ema } from './ui/chart.js';
 import { metricRows, escapeHtml as e } from './ui/helpers.js';
 import { route } from './router.js';
 
@@ -14,12 +14,14 @@ try { const response = await fetch('./runs.config.json'); if (response.ok) confi
 const store = new Store(api, { demo, config });
 const root = document.getElementById('app');
 const seriesCache = new Map();
-function getCompare() { try { const saved = JSON.parse(localStorage.getItem('runs.compare')); return Array.isArray(saved) ? saved : []; } catch { return []; } }
+const compareKey = demo ? 'runs.compare.demo' : 'runs.compare';
+function getCompare() { try { const saved = JSON.parse(localStorage.getItem(compareKey)); return Array.isArray(saved) ? saved : []; } catch { return []; } }
 function saved(key, fallback) { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
-const state = { status: '', project: '', query: '', value: 'val', selecting: false, compare: getCompare(), theme: saved('runs.theme','system'), density: saved('runs.density','compact') };
+const initial = route().parts.length ? new URLSearchParams() : route().params;
+const state = { status: initial.get('status') || '', project: initial.get('project') || '', query: initial.get('q') || '', value: initial.get('value') || 'val', selecting: false, compare: getCompare(), theme: saved('runs.theme','system'), density: saved('runs.density','compact') };
 function applyPreferences() { if (state.theme === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = state.theme; document.documentElement.dataset.density = state.density; }
 applyPreferences();
-function saveCompare() { try { localStorage.setItem('runs.compare', JSON.stringify(state.compare)); } catch { /* optional persistence */ } }
+function saveCompare() { try { localStorage.setItem(compareKey, JSON.stringify(state.compare)); } catch { /* optional persistence */ } }
 function toggleCompare(key) {
   const existing = state.compare.findIndex((r) => r.key === key);
   if (existing >= 0) state.compare.splice(existing, 1);
@@ -39,6 +41,7 @@ function setParams(changes, redraw = true) {
   history.replaceState(null, '', `${location.pathname}${location.search}#/${parts.map(encodeURIComponent).join('/')}${params.size ? `?${params}` : ''}`);
   if (redraw) render();
 }
+function saveOverviewParams() { if (!route().parts.length) setParams({status:state.status,project:state.project,q:state.query,value:state.value === 'val' ? null : state.value},false); }
 function requestSeries(run, metric) {
   const key = JSON.stringify([run.project, run.id, metric]);
   if (!seriesCache.has(key)) {
@@ -46,6 +49,19 @@ function requestSeries(run, metric) {
     api.getMetricValues(run.project, run.name, metric, run.id).then((points) => { entry.points = points; entry.loading = false; if (seriesCache.get(key) === entry) render(); }).catch(() => { entry.loading = false; entry.error = true; if (seriesCache.get(key) === entry) render(); });
   }
   return seriesCache.get(key);
+}
+function chartSeries(entries, params) {
+  const hidden = new Set((params.get('hidden') || '').split(',').filter(Boolean).map(Number));
+  return entries.filter((item) => !hidden.has(item.slot)).map(({ run, key, slot, entry }) => ({
+    name: run?.name || key, metric: key, unit: run?.config?.runs_meta?.primary_unit || '', slot,
+    points: params.get('smooth') === '1' && /(^train\/|^loss$)/i.test(key) ? ema(entry.points) : entry.points,
+  }));
+}
+function showSeriesSettings(entries, params) {
+  const settings = root.querySelector('.settings');
+  if (!settings) return;
+  const hidden = new Set((params.get('hidden') || '').split(',').filter(Boolean).map(Number));
+  settings.insertAdjacentHTML('beforeend', `<div>SHOW ${entries.map(({run,key,slot}) => `<button data-series="${slot}" aria-pressed="${!hidden.has(slot)}">${hidden.has(slot) ? '□' : '■'} ${e(run?.name || key)}</button>`).join('')}</div>`);
 }
 function drawRunChart(run, params) {
   const choices = metricChoices(run), selected = choices.find((m) => m.id === params.get('m')) || choices[0];
@@ -56,7 +72,8 @@ function drawRunChart(run, params) {
   const notice = document.getElementById('chart-notice');
   if (notice) notice.textContent = entries.some((x) => x.entry.error) ? 'Full history unavailable · showing cached samples' : entries.some((x) => x.entry.loading) ? 'Loading full history…' : '';
   const chosen = params.get('step');
-  mountChart(host, { series: entries.map(({ key, slot, entry }) => ({ name: key, metric: key, slot, points: entry.points })), selectedStep: chosen === null ? null : Number(chosen), scale: params.get('y') || 'auto', range: Number(params.get('range') || 1), onSelect: (step) => setParams({step}, false) });
+  showSeriesSettings(entries, params);
+  mountChart(host, { series: chartSeries(entries, params), selectedStep: chosen === null ? null : Number(chosen), scale: params.get('y') || 'auto', range: Number(params.get('range') || 1), onSelect: (step) => setParams({step}, false) });
 }
 function drawCompareChart(runs, params) {
   const selected = params.get('m') || 'loss';
@@ -66,11 +83,15 @@ function drawCompareChart(runs, params) {
   const notice = document.getElementById('chart-notice');
   if (notice) notice.textContent = entries.some((x) => x.entry.error) ? 'Full history unavailable · showing cached samples' : entries.some((x) => x.entry.loading) ? 'Loading full history…' : '';
   const chosen = params.get('step');
-  mountChart(host, { series: entries.map(({run,key,slot,entry}) => ({name:run.name, metric:key, slot, points:entry.points})), selectedStep: chosen === null ? null : Number(chosen), scale:params.get('y') || 'auto', range:Number(params.get('range') || 1), onSelect:(step) => setParams({step},false) });
+  showSeriesSettings(entries, params);
+  mountChart(host, { series: chartSeries(entries, params), selectedStep: chosen === null ? null : Number(chosen), scale:params.get('y') || 'auto', range:Number(params.get('range') || 1), onSelect:(step) => setParams({step},false) });
 }
 function desktopLayout(runs) {
   const content = root.innerHTML;
   root.innerHTML = `<div class="desktop-layout"><aside class="desktop-sidebar">${overview(runs,state,store)}</aside><div class="desktop-content">${content}</div></div>`;
+}
+function addOfflineBanner() {
+  if (store.offline) root.insertAdjacentHTML('afterbegin', `<div class="offline hatch">OFFLINE · snapshot ${e(new Date(store.data.snapshotAt).toLocaleTimeString())} · ages as of snapshot <button data-action="retry">RETRY</button></div>`);
 }
 function render() {
   const r = route(), runs = store.models();
@@ -83,6 +104,7 @@ function render() {
     if (!run) root.innerHTML = '<div class="empty"><a href="#/">‹ RUNS</a><p>Run not found in the current snapshot.</p></div>';
     else {
       root.innerHTML = runView(run, r.params, state.compare.some((item) => item.key === run.key));
+      addOfflineBanner();
       desktopLayout(runs);
       root.querySelector('.chart-card').insertAdjacentHTML('afterbegin', '<div id="chart-notice" class="t-label"></div>');
       if (r.params.get('x') === '1') {
@@ -97,6 +119,7 @@ function render() {
     const selectedRuns = state.compare.map((pick) => runs.find((run) => run.key === pick.key)).filter(Boolean);
     if (!r.params.has('runs')) setParams({runs:compareLink()},false);
     root.innerHTML = compareView(selectedRuns, r.params, state.compare);
+    addOfflineBanner();
     desktopLayout(runs);
     if (r.params.get('x') === '1') {
       const card = root.querySelector('.chart-card'); card.classList.add('chart-expanded');
@@ -109,8 +132,9 @@ function render() {
   document.getElementById('compare-count').textContent = state.compare.length ? ` ${state.compare.length}` : '';
 }
 root.addEventListener('click', (event) => {
+  if (event.target.closest('.run-link')) { try { sessionStorage.setItem('runs.overviewScroll',String(window.scrollY)); } catch {} }
   const filter = event.target.closest('[data-filter]');
-  if (filter) { state.status = state.status === filter.dataset.filter ? '' : filter.dataset.filter; render(); }
+  if (filter) { state.status = state.status === filter.dataset.filter ? '' : filter.dataset.filter; saveOverviewParams(); render(); }
   const pick = event.target.closest('[data-pick]');
   if (pick) { toggleCompare(pick.dataset.pick); render(); }
   const metric = event.target.closest('[data-metric]');
@@ -118,23 +142,32 @@ root.addEventListener('click', (event) => {
   const action = event.target.closest('[data-action]')?.dataset.action;
   if (action === 'select') { state.selecting = !state.selecting; render(); }
   if (action === 'retry') store.refresh();
-  if (action === 'clear') { state.query = ''; state.status = ''; state.project = ''; render(); }
+  if (action === 'clear') { state.query = ''; state.status = ''; state.project = ''; saveOverviewParams(); render(); }
   if (action === 'expand') setParams({ x: route().params.get('x') === '1' ? null : '1' });
   if (action === 'toggle-scale') setParams({ y: route().params.get('y') === 'log' ? 'lin' : 'log' });
   if (action === 'toggle-config') setParams({ config: route().params.get('config') === 'all' ? null : 'all' });
+  if (action === 'smooth') setParams({ smooth: route().params.get('smooth') === '1' ? null : '1' });
+  const seriesToggle = event.target.closest('[data-series]');
+  if (seriesToggle) { const hidden = new Set((route().params.get('hidden') || '').split(',').filter(Boolean)); const slot = seriesToggle.dataset.series; if (hidden.has(slot)) hidden.delete(slot); else hidden.add(slot); setParams({hidden:[...hidden].join(',') || null}); }
   if (action === 'identical') setParams({ identical: route().params.get('identical') === '1' ? null : '1' });
   if (action === 'edit-compare') { state.selecting = true; location.hash = '#/'; }
   if (action === 'theme') { state.theme = state.theme === 'system' ? 'light' : state.theme === 'light' ? 'dark' : 'system'; try { localStorage.setItem('runs.theme',state.theme); } catch {} applyPreferences(); render(); }
   if (action === 'density') { state.density = state.density === 'compact' ? 'comfy' : 'compact'; try { localStorage.setItem('runs.density',state.density); } catch {} applyPreferences(); render(); }
 });
-root.addEventListener('input', (event) => { if (event.target.id === 'search') { state.query = event.target.value; render(); } });
+root.addEventListener('input', (event) => { if (event.target.id === 'search') { state.query = event.target.value; saveOverviewParams(); render(); } });
 root.addEventListener('change', (event) => {
-  if (event.target.id === 'project') { state.project = event.target.value; render(); }
-  if (event.target.id === 'value') { state.value = event.target.value; render(); }
+  if (event.target.id === 'project') { state.project = event.target.value; saveOverviewParams(); render(); }
+  if (event.target.id === 'value') { state.value = event.target.value; saveOverviewParams(); render(); }
   if (event.target.id === 'chart-range') setParams({ range: event.target.value });
   if (event.target.id === 'chart-scale') setParams({ y: event.target.value });
 });
-window.addEventListener('hashchange', () => { if (route().parts[0] === 'compare') loadCompareLink(route().params); render(); });
+window.addEventListener('hashchange', () => {
+  const current = route();
+  if (current.parts[0] === 'compare') loadCompareLink(current.params);
+  if (!current.parts.length && current.params.size) { state.status = current.params.get('status') || ''; state.project = current.params.get('project') || ''; state.query = current.params.get('q') || ''; state.value = current.params.get('value') || 'val'; }
+  render();
+  if (!current.parts.length) { try { requestAnimationFrame(() => window.scrollTo(0,Number(sessionStorage.getItem('runs.overviewScroll')) || 0)); } catch {} }
+});
 if (route().parts[0] === 'compare') loadCompareLink(route().params);
 store.subscribe(() => { seriesCache.clear(); render(); });
 store.start();

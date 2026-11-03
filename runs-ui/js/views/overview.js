@@ -13,7 +13,8 @@ export function overview(runs, state, store) {
   const clusterLine = clusterNames.length ? clusterNames.map((name) => {
     const info = store.data.scheduler[name], at = info.observedAt ? new Date(info.observedAt).getTime() : null;
     const age = at == null ? 'unknown' : formatAge(at, store.offline || store.demo ? store.data.snapshotAt : Date.now());
-    return `${e(name)} ${at == null ? 'unknown' : age}`;
+    const lost = at === null || (store.offline || store.demo ? store.data.snapshotAt : Date.now()) - at > (store.config.thresholds?.syncLostMin ?? 15) * 60000 || info.error;
+    return `${e(name)} ${lost ? 'lost ' : ''}${at == null ? 'unknown' : age}`;
   }).join(' · ') : 'Scheduler unavailable';
   let lastGroup = '';
   const rows = found.map((run) => {

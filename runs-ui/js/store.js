@@ -51,7 +51,9 @@ export class Store {
       const snapshotAt = this.demo ? Date.parse('2026-11-02T16:00:00Z') : Date.now();
       this.data = { projects, scheduler, runs: runsByProject.flat(), snapshotAt };
       this.offline = false;
-      if (!this.demo) write(SNAPSHOT_KEY, this.data);
+      // Keep a bounded recent subset for the browser's offline cache. Charts
+      // label this as cached data when a full history cannot be fetched.
+      if (!this.demo) write(SNAPSHOT_KEY, { ...this.data, runs: this.data.runs.map((run) => ({ ...run, logs: run.logs.slice(-20) })) });
     } catch (error) {
       this.error = error.message;
       this.data = this.data || (!this.demo && read(SNAPSHOT_KEY, null));
@@ -80,10 +82,14 @@ export class Store {
     return runs;
   }
   start() {
-    const tick = () => { if (!document.hidden) this.refresh(); };
+    let last = Date.now();
+    const tick = () => {
+      const seconds = location.hash.startsWith('#/run/') || location.hash.startsWith('#/compare') ? (this.config.pollSeconds?.run ?? 15) : (this.config.pollSeconds?.overview ?? 30);
+      if (!document.hidden && Date.now() - last >= seconds * 1000) { last = Date.now(); this.refresh(); }
+    };
     this.visibilityHandler = () => { if (!document.hidden) this.refresh(); };
     document.addEventListener('visibilitychange', this.visibilityHandler);
-    this.timer = setInterval(tick, (this.config.pollSeconds?.run ?? 15) * 1000);
+    this.timer = setInterval(tick, 5000);
     this.refresh();
   }
   stop() { clearInterval(this.timer); document.removeEventListener('visibilitychange', this.visibilityHandler); }

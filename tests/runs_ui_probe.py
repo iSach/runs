@@ -89,9 +89,17 @@ trackio.finish()
             page.goto(url + '/?demo=1', wait_until='networkidle')
             page.get_by_text('DEMO · SYNTHETIC').wait_for()
             assert page.locator('.run-link').count() == 16
+            if os.environ.get('RUNS_TEST_SCREENSHOTS'):
+                page.screenshot(path=str(Path(os.environ['RUNS_TEST_SCREENSHOTS']) / 'overview-phone.png'), full_page=True)
             page.get_by_label('Change theme').click()
             page.get_by_label('Change theme').click()
             assert page.locator('html').get_attribute('data-theme') == 'dark'
+            if os.environ.get('RUNS_TEST_SCREENSHOTS'):
+                folder = Path(os.environ['RUNS_TEST_SCREENSHOTS'])
+                page.screenshot(path=str(folder / 'overview-phone-dark.png'), full_page=True)
+                gray = page.add_style_tag(content='html { filter: grayscale(1) !important; }')
+                page.screenshot(path=str(folder / 'overview-phone-grayscale.png'), full_page=True)
+                gray.evaluate('(element) => element.remove()')
             page.get_by_label('Change row density').click()
             assert page.locator('html').get_attribute('data-density') == 'comfy'
             page.get_by_role('button', name='STALE').click()
@@ -107,12 +115,38 @@ trackio.finish()
             page.get_by_role('link', name='COMPARE →').click()
             page.get_by_text('COMPARE · 2 RUNS').wait_for(timeout=5000)
             assert page.locator('.compare-list > div').count() == 2
+            if os.environ.get('RUNS_TEST_SCREENSHOTS'):
+                page.screenshot(path=str(Path(os.environ['RUNS_TEST_SCREENSHOTS']) / 'compare-phone.png'), full_page=True)
             compare_url = page.url
             page.reload(wait_until='networkidle')
             assert page.url == compare_url and page.locator('.compare-list > div').count() == 2
             page.get_by_role('link', name='‹ RUNS').click()
             page.locator('.run-link').first.click()
             page.locator('.chart-plot').wait_for()
+            if os.environ.get('RUNS_TEST_SCREENSHOTS'):
+                page.screenshot(path=str(Path(os.environ['RUNS_TEST_SCREENSHOTS']) / 'run-phone.png'), full_page=True)
+            page.locator('.chart-plot').scroll_into_view_if_needed()
+            box = page.locator('.chart-plot').bounding_box()
+            page.touchscreen.tap(box['x'] + box['width'] * .55, box['y'] + box['height'] * .5)
+            assert 'step=' in page.url
+            page.touchscreen.tap(box['x'] + box['width'] * .55, box['y'] + box['height'] * .5)
+            assert 'step=' not in page.url
+            cdp = page.context.new_cdp_session(page)
+            start_x, start_y = box['x'] + box['width'] * .3, box['y'] + box['height'] * .5
+            cdp.send('Input.dispatchTouchEvent', {'type':'touchStart','touchPoints':[{'x':start_x,'y':start_y}]})
+            cdp.send('Input.dispatchTouchEvent', {'type':'touchMove','touchPoints':[{'x':start_x + 45,'y':start_y + 1}]})
+            cdp.send('Input.dispatchTouchEvent', {'type':'touchEnd','touchPoints':[]})
+            assert 'step=' in page.url
+            page.get_by_role('button', name='CLEAR ×').click()
+            box = page.locator('.chart-plot').bounding_box()
+            before_scroll = page.evaluate('window.scrollY')
+            start_x, start_y = box['x'] + box['width'] * .5, box['y'] + box['height'] * .7
+            cdp.send('Input.dispatchTouchEvent', {'type':'touchStart','touchPoints':[{'x':start_x,'y':start_y}]})
+            cdp.send('Input.dispatchTouchEvent', {'type':'touchMove','touchPoints':[{'x':start_x + 1,'y':start_y - 70}]})
+            cdp.send('Input.dispatchTouchEvent', {'type':'touchEnd','touchPoints':[]})
+            page.wait_for_timeout(400)
+            assert 'step=' not in page.url
+            assert page.evaluate('window.scrollY') > before_scroll
             page.locator('.chart-plot').focus()
             page.keyboard.press('ArrowRight')
             assert 'step=' in page.url
@@ -123,10 +157,43 @@ trackio.finish()
             page.get_by_role('button', name='CLOSE ×').click()
             page.set_viewport_size({'width': 1440, 'height': 900})
             assert page.locator('.desktop-sidebar').is_visible()
+            if os.environ.get('RUNS_TEST_SCREENSHOTS'):
+                page.screenshot(path=str(Path(os.environ['RUNS_TEST_SCREENSHOTS']) / 'run-desktop.png'), full_page=True)
             page.goto(url + '/', wait_until='networkidle')
             page.get_by_text('EXPERIMENT MONITOR').wait_for()
             assert page.locator('.run-link').count() == 3
             assert page.locator('.run-link[aria-label*="agent-smoke, RUN"]').count() == 1
+            page.route('**/api/**', lambda route: route.abort())
+            page.reload(wait_until='networkidle')
+            page.get_by_text('OFFLINE SNAPSHOT').wait_for(timeout=5000)
+            assert page.locator('.run-link').count() == 3
+            page.unroute('**/api/**')
+            result = page.evaluate('''async () => {
+                const {mountChart} = await import('/js/ui/chart.js');
+                const points = Array.from({length: 100000}, (_,step) => ({step,value:Math.sin(step/1000)+2}));
+                const host=document.createElement('div'); document.body.append(host);
+                const start = performance.now();
+                mountChart(host,{series:[{name:'a',metric:'loss',slot:0,points},{name:'b',metric:'loss',slot:1,points}]});
+                const mounted = performance.now();
+                const plot=host.querySelector('.chart-plot');
+                for (let i=0;i<20;i++) plot.dispatchEvent(new PointerEvent('pointermove',{pointerType:'mouse',clientX:100+i}));
+                const paths=host.querySelectorAll('.chart-line').length;
+                const result={paths, mountMs:Math.round(mounted-start), twentyMovesMs:Math.round(performance.now()-mounted)};
+                host.remove(); return result;
+            }''')
+            assert result['paths'] >= 2
+            print('Synthetic 2 x 100k chart browser measurement:', result)
+            overview_time = page.evaluate('''async () => {
+                const {overview}=await import('/js/views/overview.js');
+                const fixture=await (await fetch('/fixtures/demo.json')).json();
+                const base=Object.entries(fixture.projects).filter(([name])=>!name.startsWith('_')).flatMap(([project,rows])=>rows.map(r=>({...r,project,cluster:r.config.runs_slurm.cluster,jobId:r.config.runs_slurm.job_id,now:Date.parse(fixture.generated_at),derived:{state:'run',code:'RUN',lastStep:r.logs.at(-1)?.step??null,lastLogAt:Date.parse(r.logs.at(-1)?.timestamp)||null}})));
+                const runs=Array.from({length:50},(_,i)=>({...base[i%base.length],id:String(i),key:String(i)}));
+                const state={status:'',project:'',query:'',value:'val',selecting:false,compare:[],density:'compact'};
+                const store={demo:true,offline:false,config:{},data:{projects:Object.keys(fixture.projects),scheduler:{},snapshotAt:Date.parse(fixture.generated_at)}};
+                const start=performance.now(), html=overview(runs,state,store), host=document.createElement('div');
+                host.innerHTML=html; document.body.append(host); const elapsed=performance.now()-start; host.remove(); return Math.round(elapsed);
+            }''')
+            print('Synthetic 50-run overview browser measurement:', overview_time, 'ms')
             assert not errors, errors
             browser.close()
         print('PASS: CLI serves the frontend; phone-sized demo and live API probe render without page errors')

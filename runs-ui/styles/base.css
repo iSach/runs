@@ -101,3 +101,14 @@ a { color: inherit; text-decoration: none; }
   .desktop-sidebar .top { position: sticky; top: 0; z-index: 2; }
   .desktop-sidebar .selection-bar { left: auto; right: auto; bottom: 0; width: min(760px, 50vw); }
 }
+.chart-plot { position: relative; }
+.chart-markers { position: absolute; inset: 0; pointer-events: none; }
+.plot-marker { position: absolute; width: 9px; height: 9px; transform: translate(-50%,-50%); background: var(--series-0); }
+.plot-marker-1 { border-radius: 50%; background: var(--series-1); }
+.plot-marker-2 { transform: translate(-50%,-50%) rotate(45deg); background: var(--series-2); }
+.plot-marker-3 { border: 2px solid var(--series-3); background: var(--hollow); }
+.progress-ticks { display: grid; grid-template-columns: repeat(10,1fr); gap: 2px; max-width: 220px; margin-top: 4px; }
+.progress-ticks i { height: 6px; background: var(--rule); }.progress-ticks i.filled:not([class*="tx-"]) { background: var(--ink); }
+.config-table > .diff-scroll { display: block; overflow-x: auto; padding: 0; }
+.diff-table { border-collapse: collapse; width: 100%; text-align: left; }
+.diff-table th, .diff-table td { padding: 6px; border-bottom: 1px solid var(--rule); vertical-align: top; min-width: 110px; overflow-wrap: anywhere; }

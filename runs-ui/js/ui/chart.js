@@ -10,6 +10,14 @@ export function nearestIndex(points, step) {
   return step - points[lo - 1].step <= points[lo].step - step ? lo - 1 : lo;
 }
 
+export function ema(points, alpha = .85) {
+  let average;
+  return points.map((point) => {
+    average = average === undefined ? point.value : alpha * average + (1 - alpha) * point.value;
+    return { ...point, value: average };
+  });
+}
+
 export function lttb(data, limit = 400) {
   if (limit >= data.length || limit <= 0) return data.slice();
   if (limit < 3) return limit === 1 ? [data.at(-1)] : [data[0], data.at(-1)];
@@ -53,50 +61,61 @@ function marker(slot, x, y, size = 9) {
   if (slot === 2) return `<path d="M${x} ${y-half} L${x+half} ${y} L${x} ${y+half} L${x-half} ${y}Z" class="marker ls-${slot}"/>`;
   return `<rect x="${x-half}" y="${y-half}" width="${size}" height="${size}" class="marker ls-${slot}${slot === 3 ? ' hollow' : ''}"/>`;
 }
+function htmlMarker(slot, x, y) { return `<span class="plot-marker plot-marker-${slot}" style="left:${x / 10}%;top:${y / 10}%" aria-hidden="true"></span>`; }
 
 /** Create one chart. Calling destroy removes its event listeners and DOM. */
 export function mountChart(host, { series = [], selectedStep = null, onSelect = () => {}, scale = 'auto', range = 1 } = {}) {
+  if (![1, .5, .2].includes(range)) range = 1;
   const clean = series.map((s, i) => ({ ...s, slot: s.slot ?? i, points: s.points.filter((p) => Number.isFinite(p.step) && Number.isFinite(p.value)).slice().sort((a,b) => a.step-b.step) }));
   let pin = Number.isFinite(selectedStep) ? selectedStep : null, hover = null, gesture = null;
-  host.innerHTML = '<div class="chart-readout" aria-live="polite"></div><div class="chart-body"><div class="chart-y"></div><div class="chart-plot" tabindex="0" role="application" aria-label="Interactive chart. Use left and right arrows to select a sample, Escape to clear."><svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg></div></div><div class="chart-x"></div>';
-  const plot = host.querySelector('.chart-plot'), svg = plot.querySelector('svg'), readout = host.querySelector('.chart-readout'), yAxis = host.querySelector('.chart-y'), xAxis = host.querySelector('.chart-x');
+  host.innerHTML = '<div class="chart-readout" aria-live="polite"></div><div class="chart-body"><div class="chart-y"></div><div class="chart-plot" tabindex="0" role="application" aria-label="Interactive chart. Use left and right arrows to select a sample, Escape to clear."><svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg><div class="chart-markers" aria-hidden="true"></div></div></div><div class="chart-x"></div>';
+  const plot = host.querySelector('.chart-plot'), svg = plot.querySelector('svg'), markers = plot.querySelector('.chart-markers'), readout = host.querySelector('.chart-readout'), yAxis = host.querySelector('.chart-y'), xAxis = host.querySelector('.chart-x');
   const all = clean.flatMap((s) => s.points);
-  const maxStep = all.length ? Math.max(...all.map((p) => p.step)) : 1;
-  const minAll = all.length ? Math.min(...all.map((p) => p.step)) : 0;
+  const maxStep = all.length ? all.reduce((v,p) => Math.max(v,p.step), -Infinity) : 1;
+  const minAll = all.length ? all.reduce((v,p) => Math.min(v,p.step), Infinity) : 0;
   const minStep = minAll + (maxStep - minAll) * (1 - range);
   const visible = clean.map((s) => ({ ...s, points: s.points.filter((p) => p.step >= minStep && p.step <= maxStep) }));
   const values = visible.flatMap((s) => s.points.map((p) => p.value));
   const log = scale === 'log' || (scale === 'auto' && values.length > 0 && values.every((v) => v > 0) && series.some((s) => /loss|grad/i.test(s.metric || s.name)));
   const valid = values.filter((v) => !log || v > 0);
-  const yMin = valid.length ? Math.min(...valid) : 0, yMax = valid.length ? Math.max(...valid) : 1;
+  const yMin = valid.length ? valid.reduce((a,b) => Math.min(a,b), Infinity) : 0, yMax = valid.length ? valid.reduce((a,b) => Math.max(a,b), -Infinity) : 1;
   const y0 = log ? Math.log10(yMin) : yMin, y1 = log ? Math.log10(yMax) : yMax;
   const x = (step) => 1000 * (step - minStep) / (maxStep - minStep || 1);
   const y = (value) => 960 - 920 * ((log ? Math.log10(value) : value) - y0) / (y1 - y0 || 1);
   const densest = visible.reduce((best, item) => item.points.length > best.points.length ? item : best, { points: [] }).points;
-
+  const ticks = niceTicks(yMin, yMax, log);
+  yAxis.innerHTML = ticks.map((value) => `<span style="top:${y(value)/10}%">${e(formatValue(value))}</span>`).join('');
+  const grid = ticks.map((value) => `<path d="M0 ${y(value)}H1000" class="chart-grid"/>`).join('');
+  let endMarkers = '';
+  const paths = visible.map((s) => {
+    const pts = lttb(s.points.filter((p) => !log || p.value > 0));
+    if (!pts.length) return '';
+    const path = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.step).toFixed(2)} ${y(p.value).toFixed(2)}`).join(' ');
+    endMarkers += htmlMarker(s.slot, x(pts.at(-1).step), y(pts.at(-1).value));
+    return `<path d="${path}" class="chart-line ls-${s.slot}"/>`;
+  }).join('');
+  const nonempty = visible.filter((s) => s.points.length);
+  const shortest = nonempty.length > 1 ? nonempty.reduce((min,s) => Math.min(min,s.points.at(-1).step), Infinity) : maxStep;
+  const hatch = shortest < maxStep ? `<defs><pattern id="chart-hatch" patternUnits="userSpaceOnUse" width="24" height="24"><path d="M0 24L24 0" class="chart-grid"/></pattern></defs><rect x="${x(shortest)}" y="0" width="${1000-x(shortest)}" height="1000" fill="url(#chart-hatch)"/>` : '';
+  plot.classList.toggle('hatch', !all.length);
+  xAxis.textContent = !all.length ? 'NO STEPS YET' : log && !valid.length ? 'NO POSITIVE VALUES FOR LOG SCALE' : `${formatStep(minStep)}                                      ${formatStep(maxStep)}`;
   function draw() {
     const selected = hover ?? pin;
-    const ticks = niceTicks(yMin, yMax, log);
-    yAxis.innerHTML = ticks.map((value) => `<span style="top:${y(value)/10}%">${e(formatValue(value))}</span>`).join('');
-    const grid = ticks.map((value) => `<path d="M0 ${y(value)}H1000" class="chart-grid"/>`).join('');
-    const paths = visible.map((s) => {
-      const pts = lttb(s.points.filter((p) => !log || p.value > 0));
-      if (!pts.length) return '';
-      const path = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.step).toFixed(2)} ${y(p.value).toFixed(2)}`).join(' ');
-      return `<path d="${path}" class="chart-line ls-${s.slot}"/>${marker(s.slot, x(pts.at(-1).step), y(pts.at(-1).value), 14)}`;
-    }).join('');
-    const selection = selected == null ? '' : `<path d="M${x(selected)} 0V1000" class="chart-selection"/>` + visible.map((s) => { const idx = nearestIndex(s.points, selected); const p = s.points[idx]; return p && selected <= s.points.at(-1).step && (!log || p.value > 0) ? marker(s.slot, x(p.step), y(p.value), 20) : ''; }).join('');
-    svg.innerHTML = grid + paths + selection;
-    plot.classList.toggle('hatch', !all.length);
-    xAxis.textContent = all.length ? `${formatStep(minStep)}                                      ${formatStep(maxStep)}` : 'NO STEPS YET · JOB PENDING IN QUEUE';
+    const selection = selected == null || selected < minStep || selected > maxStep ? '' : `<path d="M${x(selected)} 0V1000" class="chart-selection"/>`;
+    const selectionMarkers = selected == null ? '' : visible.map((s) => { const idx = nearestIndex(s.points, selected); const p = s.points[idx]; return p && selected >= s.points[0].step && selected <= s.points.at(-1).step && (!log || p.value > 0) ? htmlMarker(s.slot, x(p.step), y(p.value)) : ''; }).join('');
+    svg.innerHTML = hatch + grid + paths + selection;
+    markers.innerHTML = endMarkers + selectionMarkers;
+    const comparable = clean.length > 1 && clean.every((s) => s.metric === clean[0].metric && (s.unit || '') === (clean[0].unit || '')) && !/^(lr|learning.rate)$/i.test(clean[0].metric || '');
+    const candidateValues = comparable ? clean.map((s) => { const idx = selected == null ? s.points.length - 1 : nearestIndex(s.points, selected); return selected != null && s.points.length && (selected > s.points.at(-1).step || selected < s.points[0].step) ? null : s.points[idx]?.value; }).filter(Number.isFinite) : [];
+    const minimum = candidateValues.length > 1 ? Math.min(...candidateValues) : null;
     const rows = clean.map((s) => {
       const idx = selected == null ? s.points.length - 1 : nearestIndex(s.points, selected);
       const point = s.points[idx];
-      const beyond = selected != null && s.points.length && selected > s.points.at(-1).step;
-      const label = beyond ? `ends ${formatStep(s.points.at(-1).step)}` : point && selected != null && point.step !== selected ? `@${formatStep(point.step)}` : '';
-      return `<div class="chart-value"><svg viewBox="0 0 30 12" aria-hidden="true"><path d="M0 6H30" class="chart-line ls-${s.slot}"/>${marker(s.slot,15,6,6)}</svg><span>${e(s.name)} <small>${e(label)}</small></span><strong>${beyond ? '—' : formatValue(point?.value)}</strong></div>`;
+      const beyond = selected != null && s.points.length && (selected > s.points.at(-1).step || selected < s.points[0].step);
+      const label = beyond ? (selected > s.points.at(-1).step ? `ends ${formatStep(s.points.at(-1).step)}` : `starts ${formatStep(s.points[0].step)}`) : point && selected != null && point.step !== selected ? `@${formatStep(point.step)}` : '';
+      return `<div class="chart-value"><svg viewBox="0 0 30 12" aria-hidden="true"><path d="M0 6H30" class="chart-line ls-${s.slot}"/>${marker(s.slot,15,6,6)}</svg><span>${e(s.name)} <small>${e(label)}</small></span><strong>${beyond ? '—' : formatValue(point?.value)}${!beyond && minimum !== null && point?.value === minimum ? ' <small>MIN</small>' : ''}</strong></div>`;
     }).join('');
-    readout.innerHTML = `<div class="readout-head">${selected == null ? `LATEST · STEP ${formatStep(maxStep)}` : `STEP ${formatStep(selected)}${pin !== null && hover === null ? ' · PINNED' : ''}`} ${selected == null ? '' : '<button data-clear type="button">CLEAR ×</button>'}</div>${rows}`;
+    readout.innerHTML = `<div class="readout-head">${!all.length ? 'NO STEPS YET' : selected == null ? `LATEST · STEP ${formatStep(maxStep)}` : `STEP ${formatStep(selected)}${pin !== null && hover === null ? ' · PINNED' : ''}`} ${selected == null ? '' : '<button data-clear type="button">CLEAR ×</button>'}</div>${rows}`;
   }
   function stepAt(clientX) { const rect = plot.getBoundingClientRect(); const t = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)); const target = minStep + t * (maxStep - minStep); return densest[nearestIndex(densest, target)]?.step ?? null; }
   function select(step) { pin = step; hover = null; onSelect(step); draw(); }
