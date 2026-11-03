@@ -107,10 +107,17 @@ function addOfflineBanner() {
 function render() {
   const r = route(), runs = store.models();
   document.body.classList.toggle('selecting',state.selecting);
+  const currentPage = ['compare','fleet','queue','cost'].includes(r.parts[0]) ? r.parts[0] : '';
+  for (const link of document.querySelectorAll('.bottom-nav a, .more-sheet a')) { if (link.getAttribute('href') === `#/${currentPage}`) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current'); }
+  const more = document.getElementById('more-button');
+  if (['fleet','queue','cost'].includes(currentPage)) more.setAttribute('aria-current','page'); else more.removeAttribute('aria-current');
   const focused = document.activeElement?.id === 'search', position = focused ? document.activeElement.selectionStart : null;
   if (store.loading) root.innerHTML = '<div class="loading">SYNCING EXPERIMENTS…</div>';
   else if (!store.data) root.innerHTML = '<div class="empty">Unable to load data. <button data-action="retry">RETRY</button></div>';
-  else if (!r.parts.length) root.innerHTML = overview(runs, state, store);
+  else if (!r.parts.length) {
+    if (matchMedia('(min-width: 1024px)').matches) { root.innerHTML = '<div class="empty detail-placeholder hatch">Select a run</div>'; desktopLayout(runs); }
+    else root.innerHTML = overview(runs, state, store);
+  }
   else if (r.parts[0] === 'run') {
     const run = runs.find((item) => item.project === r.parts[1] && (r.params.get('id') ? item.id === r.params.get('id') : item.name === r.parts[2]));
     if (!run) root.innerHTML = '<div class="empty"><a href="#/">‹ RUNS</a><p>Run not found in the current snapshot.</p></div>';
@@ -186,6 +193,11 @@ root.addEventListener('click', (event) => {
 });
 root.addEventListener('input', (event) => { if (event.target.id === 'search') { state.query = event.target.value; saveOverviewParams(); render(); } });
 document.addEventListener('pointerdown', (event) => { if (!event.target.closest('.chart-card')) document.getElementById('chart-host')?.dispatchEvent(new Event('chart-clear')); });
+const moreSheet = document.getElementById('more-sheet');
+document.getElementById('more-button').addEventListener('click', () => moreSheet.showModal());
+document.getElementById('more-close').addEventListener('click', () => moreSheet.close());
+moreSheet.addEventListener('click', (event) => { if (event.target.closest('a') || event.target === moreSheet) moreSheet.close(); });
+matchMedia('(min-width: 1024px)').addEventListener('change', () => { if (moreSheet.open) moreSheet.close(); render(); });
 root.addEventListener('change', (event) => {
   if (event.target.id === 'project') { state.project = event.target.value; saveOverviewParams(); render(); }
   if (event.target.id === 'value') { state.value = event.target.value; saveOverviewParams(); render(); }
@@ -194,7 +206,7 @@ root.addEventListener('change', (event) => {
 });
 window.addEventListener('hashchange', () => {
   const current = route();
-  if (current.parts[0] === 'compare') loadCompareLink(current.params);
+  if (current.parts[0] === 'compare') { state.selecting = false; loadCompareLink(current.params); }
   if (!current.parts.length && current.params.size) { state.status = current.params.get('status') || ''; state.project = current.params.get('project') || ''; state.query = current.params.get('q') || ''; state.value = current.params.get('value') || 'val'; }
   render();
   if (!current.parts.length) { try { requestAnimationFrame(() => window.scrollTo(0,Number(sessionStorage.getItem('runs.overviewScroll')) || 0)); } catch {} }

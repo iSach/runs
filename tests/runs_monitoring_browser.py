@@ -39,7 +39,7 @@ try:
             plot.scroll_into_view_if_needed()
             box = plot.bounding_box()
             page.touchscreen.tap(box['x'] + box['width'] * .8, box['y'] + box['height'] * .5)
-            page.get_by_text('attempt 1 · superseded', exact=False).first.wait_for()
+            page.locator('.superseded-inline[title="attempt 1 · superseded"]').first.wait_for()
             page.get_by_role('button', name='EXPAND ⤢').click()
             page.locator('.chart-expanded .chart-ghost').first.wait_for()
             page.get_by_role('button', name='CLOSE ×').click()
@@ -68,6 +68,10 @@ try:
             assert page.locator('.select-row[aria-pressed="false"][disabled]').count() == 12
             page.get_by_text('4/4 · REMOVE ONE').wait_for()
             page.get_by_role('button', name='CANCEL', exact=True).click()
+            page.get_by_role('button', name='MORE', exact=True).click()
+            page.locator('#more-sheet').get_by_role('link', name='FLEET', exact=True).click()
+            page.get_by_text('GPUS REPORTING').wait_for()
+            assert page.get_by_role('button', name='MORE', exact=True).get_attribute('aria-current') == 'page'
             page.set_viewport_size({'width':1440,'height':900})
             page.get_by_role('link', name='FLEET', exact=True).click()
             page.get_by_text('GPUS REPORTING').wait_for()

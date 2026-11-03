@@ -136,6 +136,8 @@ trackio.finish()
             page.touchscreen.tap(box['x'] + box['width'] * .55, box['y'] + box['height'] * .5)
             assert 'step=' in page.url
             page.touchscreen.tap(box['x'] + box['width'] * .55, box['y'] + box['height'] * .5)
+            assert 'step=' in page.url
+            page.get_by_role('button', name='CLEAR ×').click()
             assert 'step=' not in page.url
             cdp = page.context.new_cdp_session(page)
             start_x, start_y = box['x'] + box['width'] * .3, box['y'] + box['height'] * .5

@@ -25,3 +25,24 @@ Audit baseline: commit `a94560c` (the file and line references below refer to th
 Rules 5, 6 and 8 had no separate violation in the audited frontend: normal status is grey, only scheduler state produces failure, and no system magnitude scale exists yet. The four-series selection cap and full-resolution touch chart were already present. Rule 12: no raw hex was found outside `runs-ui/styles/tokens.css`. All token *values* remain unchanged; that file contains the small Ledger component classes as well as variables, and `ledger.css` is not imported.
 
 The licensed font files are absent from tracked files. Root `.gitignore` now ignores `fonts/`; `runs-ui/fonts/.gitignore` was already present. A repeatable synthetic capture script is `tests/runs_style_screenshots.py`; it produces the overview, run and comparison at 390px and 1440px in light and dark themes, plus a greyscale overview under `docs/runs-ui/conformance/`. Real iOS Safari and the original Claude canvas remain separate visual checks.
+
+## UX pass
+
+The follow-up audit and implementation brief are `RUNS_UI_AUDIT.md` and `CODEX_BRIEF_ux_pass.md`. The chart now precedes signals and the collapsible phone jobs/system panels; its readout keeps the plot stationary while selecting. Overview controls are condensed, row names have more room, select mode uses one target per row, and phone navigation includes MORE. HOT, IDLE and INPUT are outlined text chips; they do not reuse scheduler-state textures. The compact phone default remains 26px; COMFY remains available, and selection rows are 40px.
+
+With the synthetic fixture, Chromium touch emulation and the fallback font, `tests/runs_ux_browser.py` measured:
+
+| Viewport | First row top | Shortest visible name | Run plot top | Plot top after tap |
+| --- | ---: | ---: | ---: | ---: |
+| 390 × 844 | 225.69 px | 16 characters | 477.03 px | 477.03 px |
+| 1440 × 900 | 348.69 px | 16 characters | 459.56 px | 459.56 px |
+
+The greyscale phone overview uses diagonal state stripes for STALE, with non-state system verdicts untextured. The fleet summary retains the STALE stripe in its aggregate bar. The 12 theme/size screenshots and greyscale overview were regenerated. No raw hex values occur outside `runs-ui/styles/tokens.css`.
+
+## Device
+
+- Verify Safari's diagonal chart drags and pointer cancellation, long press, and page scroll versus horizontal selection.
+- Verify selects do not trigger zoom, and expanded charts use safe areas in portrait and landscape.
+- Perform the audit's 20 one-handed row taps while scrolling; if more than one opens the wrong run, reconsider the compact default with the owner.
+- Check the bottom navigation and MORE sheet against the home indicator in browser and home-screen modes.
+- Check small-label readability outdoors with the licensed Berkeley Mono installed. The recorded measurements use the fallback font and do not establish real-device results.
