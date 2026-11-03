@@ -48,6 +48,23 @@ def submit_age(value, now):
         return -1
 
 
+def epoch(value):
+    if value in ('', 'Unknown', 'N/A', 'None'):
+        return None
+    try:
+        return int(dt.datetime.fromisoformat(value).timestamp())
+    except ValueError:
+        return None
+
+
+def requested_gpus(tres):
+    total = re.search(r'(?:^|,)gres/gpu=(\d+)(?=,|$)', tres)
+    if total:
+        return int(total.group(1))
+    matches = re.findall(r'(?:^|,)gres/gpu:[^=,]+=(\d+)(?=,|$)', tres)
+    return sum(int(value) for value in matches) if matches else None
+
+
 def normal_state(value):
     return value.strip().split(' ', 1)[0].rstrip('+')
 
@@ -60,16 +77,57 @@ def parse_sacct(text, now):
         fields = line.split('|')
         if len(fields) < 9:
             raise ValueError('unexpected sacct row format')
-        job, state, exit_code, elapsed, limit, reason, submit, _start, _end = fields[:9]
+        job, state, exit_code, elapsed, limit, reason, submit, start, _end = fields[:9]
         state = normal_state(state)
         if not JOB_ID.fullmatch(job) or state not in STATES:
             continue
         jobs[job] = {'state': STATES[state], 'reason': REASONS.get(reason, 99 if reason and reason not in ('None', 'Unknown') else 0),
                      'elapsed_s': duration(elapsed), 'limit_s': duration(limit),
                      'exit': int(exit_code.split(':', 1)[0]) if exit_code and exit_code.split(':', 1)[0].isdigit() else -1}
+        if jobs[job]['limit_s'] >= 0:
+            jobs[job]['req_time_s'] = jobs[job]['limit_s']
+        started = epoch(start)
+        if started is not None and state != 'PENDING':
+            jobs[job]['start_ts'] = started
+        if len(fields) > 9:
+            gpus = requested_gpus(fields[9])
+            if gpus is not None:
+                jobs[job]['req_gpus'] = gpus
+        if '_' in job:
+            jobs[job]['array_parent'] = int(job.split('_',1)[0])
         if state == 'PENDING':
             jobs[job]['queued_s'] = submit_age(submit, now)
     return jobs
+
+
+def parse_estimates(text, jobs, now):
+    positions = {}
+    for line in text.splitlines():
+        fields = line.split('|')
+        if len(fields) != 3:
+            continue
+        job, partition, start = fields
+        if job not in jobs or jobs[job]['state'] != STATES['PENDING']:
+            continue
+        positions[partition] = positions.get(partition,0) + 1
+        jobs[job]['queue_pos'] = positions[partition]
+        estimate = epoch(start)
+        if estimate is not None and estimate >= now:
+            jobs[job]['est_start_s'] = int(estimate-now)
+
+
+def parse_fairshare(text, user):
+    for line in text.splitlines():
+        fields = line.split('|')
+        if len(fields) < 2 or fields[0].strip() != user:
+            continue
+        try:
+            value = float(fields[1])
+            if 0 <= value <= 1:
+                return value
+        except ValueError:
+            continue
+    return None
 
 
 def parse_squeue(text, now):
@@ -86,6 +144,10 @@ def parse_squeue(text, now):
             continue
         jobs[job] = {'state': STATES[state], 'reason': REASONS.get(reason, 99 if reason and reason not in ('None', 'Unknown') else 0),
                      'elapsed_s': duration(elapsed), 'limit_s': duration(limit), 'exit': -1}
+        if jobs[job]['limit_s'] >= 0:
+            jobs[job]['req_time_s'] = jobs[job]['limit_s']
+        if '_' in job:
+            jobs[job]['array_parent'] = int(job.split('_',1)[0])
         if state == 'PENDING':
             jobs[job]['queued_s'] = submit_age(submit, now)
     return jobs
@@ -96,13 +158,26 @@ def observe(user, now=None, runner=subprocess.run):
     row = {'agent/heartbeat': 1, 'agent/version': 1, 'agent/observed_unix': now}
     queries = [
         ['squeue', '-u', user, '-h', '-o', '%i|%T|%r|%M|%l|%V'],
-        ['sacct', '-u', user, '-S', 'now-7days', '-n', '-P', '-X', '-o', 'JobIDRaw,State,ExitCode,Elapsed,Timelimit,Reason,Submit,Start,End'],
+        ['sacct', '-u', user, '-S', 'now-7days', '-n', '-P', '-X', '-o', 'JobIDRaw,State,ExitCode,Elapsed,Timelimit,Reason,Submit,Start,End,ReqTRES'],
     ]
     try:
         current = runner(queries[0], capture_output=True, text=True, timeout=8, check=True).stdout
         history = runner(queries[1], capture_output=True, text=True, timeout=8, check=True).stdout
         jobs = parse_sacct(history, now)
-        jobs.update(parse_squeue(current, now))
+        for job, values in parse_squeue(current, now).items():
+            jobs[job] = {**jobs.get(job,{}), **values}
+        try:
+            estimates = runner(['squeue','--start','-u',user,'-h','-o','%i|%P|%S'], capture_output=True,text=True,timeout=8,check=True).stdout
+            parse_estimates(estimates,jobs,now)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass  # Optional, site-dependent estimate.
+        try:
+            shares = runner(['sshare','-u',user,'-h','-P','-o','User,FairShare'], capture_output=True,text=True,timeout=8,check=True).stdout
+            fairshare = parse_fairshare(shares,user)
+            if fairshare is not None:
+                row['cluster/fairshare'] = fairshare
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass  # Optional, site-dependent fair-share.
         for job, values in jobs.items():
             for key, value in values.items():
                 row[f'job/{job}/{key}'] = value

@@ -24,7 +24,7 @@ a { color: inherit; text-decoration: none; }
 .control-row { display: flex; justify-content: space-between; gap: 5px; margin-top: 8px; font-size: 9px; letter-spacing: .08em; color: var(--mute); }
 .control-row select { max-width: 48vw; min-height: 40px; background: var(--panel); border: 1px solid var(--rule); }
 .result-label { font-size: 9px; padding-top: 8px; letter-spacing: .08em; color: var(--mute); }
-.ledger-head, .run-link { display: grid; grid-template-columns: minmax(0,1fr) 32px 36px 45px 30px 50px; align-items: center; gap: 4px; }
+.ledger-head, .run-link { display: grid; grid-template-columns: minmax(0,1fr) 32px 52px 45px 30px 50px; align-items: center; gap: 4px; }
 .ledger-head { height: 22px; padding: 0 8px 0 12px; color: var(--mute); font-size: 8.5px; letter-spacing: .06em; border-block: 1px solid var(--rule); }
 .group-title { height: 18px; padding: 3px 10px; background: var(--group); color: var(--mute); font-size: 8.5px; font-weight: 700; letter-spacing: .1em; }
 .ledger-row { display: flex; height: 26px; border-bottom: 1px solid var(--rule); background: var(--rowAbn); }
@@ -151,4 +151,11 @@ a { color: inherit; text-decoration: none; }
 .fleet-list { margin: 8px; border: 1px solid var(--frame); }
 .fleet-row { display: grid; grid-template-columns: minmax(140px,1fr) minmax(150px,2fr) auto auto; align-items: center; gap: 8px; padding: 8px; border-bottom: 1px solid var(--rule); }
 .fleet-heat { display: flex; height: 14px; gap: 1px; overflow: hidden; }.fleet-cell { display: inline-block; flex: 1 1 2px; min-width: 2px; height: 14px; }
-@media (min-width: 1024px) { .desktop-only { display: block; } .bottom-nav { grid-template-columns: repeat(3,1fr); } }
+@media (min-width: 1024px) { .desktop-only { display: block; } .bottom-nav { grid-template-columns: repeat(4,1fr); } }
+.queue-note { padding: 0 8px; color: var(--mute); }
+.queue-timeline { margin: 8px; border: 1px solid var(--frame); }
+.queue-row { padding: 8px; border-bottom: 1px solid var(--rule); }.queue-row small { color: var(--mute); }
+.queue-track { position: relative; height: 22px; margin: 6px 0; background: var(--panel2); border: 1px solid var(--rule); }
+.queue-now { position: absolute; left: 20%; top: 0; bottom: 0; border-left: 2px solid var(--sel); z-index: 2; }
+.queue-segment { position: absolute; top: 3px; height: 14px; }.queue-segment.ran { background: var(--run); }.queue-segment.projected { background: var(--ground); border: 1px solid var(--run); }.queue-segment.waiting { background: repeating-linear-gradient(90deg, var(--rule) 0 1px, transparent 1px 4px); }.queue-segment.scheduled { border: 1px dashed var(--mute); background: var(--hollow); }
+.limit-tick { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--ink); }

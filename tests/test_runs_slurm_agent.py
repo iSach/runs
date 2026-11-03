@@ -2,7 +2,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from agent.runs_slurm_agent import duration, observe, parse_sacct, parse_squeue
+from agent.runs_slurm_agent import duration, observe, parse_estimates, parse_fairshare, parse_sacct, parse_squeue, requested_gpus
 
 
 class SlurmAgentTest(unittest.TestCase):
@@ -14,7 +14,7 @@ class SlurmAgentTest(unittest.TestCase):
     def test_current_state_overrides_accounting_and_preserves_terminal(self):
         queue = '100|RUNNING|None|02:03|1:00:00|2026-11-02T12:00:00\n'
         accounting = '100|PENDING|0:0|00:00|1:00:00|Priority|2026-11-02T12:00:00|Unknown|Unknown\n101|TIMEOUT|1:0|1:00:00|1:00:00|None|Unknown|Unknown|Unknown\n101.batch|FAILED|1:0|00:00|1:00:00|None|Unknown|Unknown|Unknown\n'
-        responses = [subprocess.CompletedProcess([], 0, queue), subprocess.CompletedProcess([], 0, accounting)]
+        responses = [subprocess.CompletedProcess([], 0, queue), subprocess.CompletedProcess([], 0, accounting), subprocess.CompletedProcess([], 0, ''), subprocess.CompletedProcess([], 0, '')]
         with patch('agent.runs_slurm_agent.subprocess.run', side_effect=responses) as runner:
             row = observe('sample', now=1800000000, runner=runner)
         self.assertEqual(row['job/100/state'], 2)
@@ -33,6 +33,16 @@ class SlurmAgentTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_squeue('broken|row', 0)
         self.assertEqual(parse_sacct('123.batch|FAILED|1:0|00:00|00:01|None|Unknown|Unknown|Unknown', 0), {})
+
+    def test_estimates_gpus_and_fairshare_preserve_unknowns(self):
+        jobs = {'123':{'state':1}}
+        parse_estimates('123|cpu|2030-01-01T00:00:00\n', jobs, 0)
+        self.assertGreater(jobs['123']['est_start_s'],0)
+        self.assertEqual(jobs['123']['queue_pos'],1)
+        self.assertEqual(requested_gpus('cpu=4,gres/gpu=2,gres/gpu:a100=2'),2)
+        self.assertIsNone(requested_gpus('cpu=4,mem=20G'))
+        self.assertEqual(parse_fairshare('sample|0.75|\n','sample'),.75)
+        self.assertIsNone(parse_fairshare('sample|unknown|\n','sample'))
 
 
 if __name__ == '__main__':

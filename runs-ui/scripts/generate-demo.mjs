@@ -65,12 +65,23 @@ for (let i = 0; i < 16; i++) {
   scheduler[cluster][`job/${jobId}/state`] = state;
   scheduler[cluster][`job/${jobId}/reason`] = state === 1 ? 2 : 0;
   scheduler[cluster][`job/${jobId}/elapsed_s`] = state === 1 ? 0 : 7200;
-  scheduler[cluster][`job/${jobId}/limit_s`] = 86400;
+  scheduler[cluster][`job/${jobId}/limit_s`] = i === 0 ? 10800 : 86400;
+  scheduler[cluster][`job/${jobId}/req_time_s`] = i === 0 ? 10800 : 86400;
+  scheduler[cluster][`job/${jobId}/req_gpus`] = i === 0 ? 4 : 1;
+  if (state !== 1) scheduler[cluster][`job/${jobId}/start_ts`] = Math.floor((snapshot - 7200000) / 1000);
   scheduler[cluster][`job/${jobId}/exit`] = state === 5 || state === 6 ? 1 : 0;
-  if (state === 1) scheduler[cluster][`job/${jobId}/queued_s`] = 900;
+  if (state === 1) { scheduler[cluster][`job/${jobId}/queued_s`] = 900; scheduler[cluster][`job/${jobId}/est_start_s`] = 9360; scheduler[cluster][`job/${jobId}/queue_pos`] = i - 9; }
 }
+scheduler.della['job/599999/state'] = 1;
+scheduler.della['job/599999/reason'] = 1;
+scheduler.della['job/599999/queued_s'] = 3600;
+scheduler.della['job/599999/est_start_s'] = 7200;
+scheduler.della['job/599999/req_gpus'] = 1;
+scheduler.della['job/599999/req_time_s'] = 14400;
 for (const cluster of clusters) {
   const timestamp = new Date(snapshot - (cluster === 'narval' ? 180 : 1) * 60000).toISOString();
+  scheduler[cluster]['agent/observed_unix'] = Date.parse(timestamp)/1000;
+  scheduler[cluster]['cluster/fairshare'] = .83;
   data.projects._runs_sched.push({ id: `scheduler-${cluster}`, name: cluster, created_at: timestamp, config: {}, logs: [{ step: 1, timestamp, ...scheduler[cluster] }] });
 }
 const output = new URL('../fixtures/demo.json', import.meta.url);

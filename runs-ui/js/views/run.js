@@ -4,6 +4,7 @@ import { schedulerState } from '../derive.js';
 import { checkpoints, childrenOf, parentOf, resumeCommand, runMeta } from '../lineage.js';
 import { hrefRun } from '../router.js';
 import { systemCard } from '../ui/system.js';
+import { durationLabel, queueDetails, timeLimitProjection } from '../queue.js';
 
 export function metricChoices(run) {
   const keys = new Set(run.logs.flatMap((row) => Object.keys(row)));
@@ -20,6 +21,7 @@ export function runView(run, params, selected, allRuns = []) {
   const visibleConfig = params.get('config') === 'all' ? config : config.slice(0, 10);
   const ckpt = checkpoints(run.logs,d.lastStep), parent = parentOf(run,allRuns), children = childrenOf(run,allRuns), parentInfo = runMeta(run).parent;
   const resume = resumeCommand(run);
+  const queue = d.state === 'queue' ? queueDetails(run) : null, projection = timeLimitProjection(run);
   const attempts = run.history?.attempts || [];
   const jobs = attempts.map((attempt,index) => {
     const job = attempt.jobId ?? (index === attempts.length - 1 ? run.jobId : null);
@@ -39,6 +41,8 @@ export function runView(run, params, selected, allRuns = []) {
   return `<header class="detail-bar"><a href="#/">‹ RUNS</a><span>JOB ${e(run.jobId || '—')}</span><button data-action="toggle-compare" data-pick="${e(run.key)}">${selected ? '■ IN CMP' : '□ COMPARE'}</button></header>
     <section class="detail-title"><span class="t-label">${e(run.project)} / ${e(run.cluster || 'LOCAL')}</span><h1>${e(run.name)}</h1><span class="state-icon tx-${d.state}" aria-hidden="true"></span> <span class="chip chip-${d.state}">${e(d.code)}</span> <span>${d.state === 'stale' ? 'No new metric data received — job still running' : d.state === 'unk' ? 'Current state is unknown' : d.state === 'run' ? 'Recent metric data received' : e(d.code)}</span></section>
     <section class="signals">${signals.map(([name,value,texture]) => `<div><b>${name}</b><span class="state-icon ${texture ? `tx-${texture}` : ''}" aria-hidden="true"></span><span>${e(value)}${name === 'STEP' && percentage !== null ? `<span class="progress-ticks" aria-label="${percentage.toFixed(1)} percent complete">${Array.from({length:10},(_,i) => `<i class="${percentage >= (i + 1) * 10 ? `filled ${['stale','unk','fail'].includes(d.state) ? `tx-${d.state}` : ''}` : ''}" aria-hidden="true"></i>`).join('')}</span>` : ''}</span></div>`).join('')}</section>
+    ${queue ? `<section class="attempts"><span class="t-label">QUEUE</span><div>Reason ${e(queue.reason || 'unknown')} · position ${queue.position ?? '—'} · estimated start ${queue.eta === null ? 'unavailable' : `+${durationLabel(queue.eta)}`} · fair-share ${queue.fairshare === null ? '—' : formatValue(queue.fairshare)}</div><small>Position covers the user's observed jobs in this partition.</small></section>` : ''}
+    ${projection?.risk ? `<section class="attempts"><span class="state-icon tx-stale" aria-hidden="true"></span> <span class="chip chip-stale">TIMEOUT RISK</span> Estimated shortfall ${durationLabel(projection.shortfallSeconds)}. <small>Projection uses sampled metric receipt times; Slurm still reports ${e(d.schedulerState)}.</small></section>` : ''}
     <section class="attempts"><span class="t-label">JOBS · ${attempts.length} OBSERVED ATTEMPTS</span>${jobs || '<div>No attempt information recorded.</div>'}<small>Attempt history uses sampled rows and server receipt timestamps.</small></section>
     ${d.state === 'fail' ? `<section class="attempts"><span class="t-label">CHECKPOINT</span><div>${ckpt.last ? `Last observed at step ${formatStep(ckpt.last.step)}${Number.isFinite(d.lastStep) && d.lastStep > ckpt.last.step ? ` · ${formatStep(d.lastStep-ckpt.last.step)} subsequent steps` : ''}.` : 'No checkpoint was recorded.'}</div>${resume ? `<button data-action="copy-resume" data-command="${e(resume)}">COPY RESUME CMD</button><span id="copy-status" aria-live="polite"></span>` : ckpt.last ? '<small>No checkpoint path template recorded; resume command unavailable.</small>' : ''}</section>` : ''}
     ${(parent || children.length || parentInfo) ? `<section class="attempts"><span class="t-label">LINEAGE</span><div>${parent ? `Parent <a href="${hrefRun(parent)}">${e(parent.name)}</a> @${formatStep(parentInfo.step)}` : parentInfo ? 'Parent unavailable or ambiguous' : 'Root run'} · ${children.length} children</div><button data-action="lineage-compare">COMPARE LINEAGE</button></section>` : ''}
