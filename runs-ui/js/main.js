@@ -164,7 +164,7 @@ root.addEventListener('click', (event) => {
   if (action === 'retry') store.refresh();
   if (action === 'clear') { state.query = ''; state.status = ''; state.project = ''; saveOverviewParams(); render(); }
   if (action === 'expand') setParams({ x: route().params.get('x') === '1' ? null : '1' });
-  if (action === 'toggle-scale') setParams({ y: route().params.get('y') === 'log' ? 'lin' : 'log' });
+  if (action === 'toggle-scale') { const current = route().params.get('y'); setParams({ y: current === 'lin' ? 'log' : current === 'log' ? null : 'lin' }); }
   if (action === 'toggle-config') setParams({ config: route().params.get('config') === 'all' ? null : 'all' });
   if (action === 'smooth') setParams({ smooth: route().params.get('smooth') === '1' ? null : '1' });
   if (action === 'superseded') { const current = route().params.get('ghost'); const shown = current === '1' || (current === null && matchMedia('(min-width: 1024px)').matches); setParams({ ghost:shown ? '0' : '1' }); }
@@ -184,6 +184,7 @@ root.addEventListener('click', (event) => {
   if (action === 'density') { state.density = state.density === 'compact' ? 'comfy' : 'compact'; try { localStorage.setItem('runs.density',state.density); } catch {} applyPreferences(); render(); }
 });
 root.addEventListener('input', (event) => { if (event.target.id === 'search') { state.query = event.target.value; saveOverviewParams(); render(); } });
+document.addEventListener('pointerdown', (event) => { if (!event.target.closest('.chart-card')) document.getElementById('chart-host')?.dispatchEvent(new Event('chart-clear')); });
 root.addEventListener('change', (event) => {
   if (event.target.id === 'project') { state.project = event.target.value; saveOverviewParams(); render(); }
   if (event.target.id === 'value') { state.value = event.target.value; saveOverviewParams(); render(); }

@@ -28,6 +28,7 @@ try:
             page.goto(f'http://127.0.0.1:{server.server_port}/?demo=1#/run/fno-navier-stokes/training-seed-01?id=demo-01', wait_until='networkidle')
             page.get_by_text('JOBS · 2 OBSERVED ATTEMPTS').wait_for()
             page.get_by_text('TIMEOUT RISK', exact=True).wait_for()
+            page.locator('.system-wrapper > summary').click()
             page.get_by_text('GPU·H', exact=False).first.wait_for()
             page.locator('.chart-plot').wait_for()
             assert page.locator('.checkpoint-marker').count() == 3
@@ -53,6 +54,7 @@ try:
             for project, name, ident, code in [('mace-qm9','training-seed-02','demo-02','IDLE'),('era5-downscale','training-seed-03','demo-03','INPUT'),('fno-navier-stokes','training-seed-04','demo-04','HOT')]:
                 page.goto(f'http://127.0.0.1:{server.server_port}/?demo=1#/run/{project}/{name}?id={ident}', wait_until='networkidle')
                 page.get_by_role('heading', name=name).wait_for()
+                page.locator('.system-wrapper > summary').click()
                 page.locator('.system-verdict').get_by_text(code, exact=True).wait_for()
                 assert page.locator('.gpu-detail .system-cell').count() == 12
             page.set_viewport_size({'width':1440,'height':900})

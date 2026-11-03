@@ -43,15 +43,18 @@ a { color: inherit; text-decoration: none; }
 .empty, .loading, .offline { padding: 15px; border: 1px solid var(--rule); }
 .empty button, .offline button { min-height: 44px; }
 .chart-readout { padding: 8px; background: var(--panel); border: 1px solid var(--frame); }
-.readout-head { display: flex; align-items: center; justify-content: space-between; font-size: 9px; letter-spacing: .08em; color: var(--mute); }
+.readout-head { display: flex; align-items: center; justify-content: space-between; height: 40px; font-size: 9px; letter-spacing: .08em; color: var(--mute); }
 .readout-head button { min-height: 40px; }
-.chart-value { display: grid; grid-template-columns: 30px minmax(0,1fr) auto; gap: 8px; align-items: center; padding-top: 4px; }
+.chart-value { display: grid; grid-template-columns: 30px minmax(0,1fr) auto; gap: 8px; align-items: center; height: 22px; }
+.chart-value > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.superseded-note { height: 16px; color: var(--mute); font-size: 9px; }
 .chart-value svg { width: 30px; height: 12px; overflow: visible; }
 .chart-value small { color: var(--mute); }
 .chart-body { display: flex; margin-top: 8px; height: 220px; }
 .chart-y { position: relative; width: 42px; flex: none; font-size: 9px; color: var(--mute); }
 .chart-y span { position: absolute; right: 5px; transform: translateY(-50%); }
-.chart-plot { flex: 1; min-width: 0; border-left: 1px solid var(--frame); border-bottom: 1px solid var(--frame); touch-action: pan-y; cursor: crosshair; }
+.chart-plot { flex: 1; min-width: 0; border-left: 1px solid var(--frame); border-bottom: 1px solid var(--frame); touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.axis-scale { position: absolute; top: 0; left: 0; font-size: 8px; }
 .chart-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .chart-line { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .chart-grid { fill: none; stroke: var(--rule2); stroke-width: 1; stroke-dasharray: 1 3; vector-effect: non-scaling-stroke; }
@@ -66,7 +69,8 @@ a { color: inherit; text-decoration: none; }
 .superseded-value { color: var(--mute); font-size: 10px; padding: 3px 0 0 38px; }
 .marker { vector-effect: non-scaling-stroke; stroke-width: 1.5; }
 .marker.ls-0 { fill: var(--series-0); } .marker.ls-1 { fill: var(--series-1); } .marker.ls-2 { fill: var(--series-2); } .marker.ls-3 { fill: var(--hollow); }
-.chart-x { margin: 4px 0 0 42px; white-space: pre; display: flex; justify-content: space-between; color: var(--mute); font-size: 9px; overflow: hidden; }
+.chart-x { position: relative; height: 14px; margin: 4px 0 0 42px; color: var(--mute); font-size: 9px; }
+.x-tick { position: absolute; transform: translateX(-50%); white-space: nowrap; }.x-tick-0 { transform: none; }.x-tick-2 { transform: translateX(-100%); }
 .detail-bar, .expanded-head { min-height: 44px; display: flex; justify-content: space-between; align-items: center; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--frame); }
 .detail-title { padding: 12px 10px; }
 .detail-title h1 { margin: 5px 0; font-size: 15px; overflow-wrap: anywhere; }
@@ -87,9 +91,12 @@ a { color: inherit; text-decoration: none; }
 .chart-tabs button { flex: 1; } .chart-tabs button[aria-pressed="true"] { border-bottom: 3px solid var(--ink); }
 .chart-controls { justify-content: flex-end; flex-wrap: wrap; margin-top: 8px; } .chart-controls button { min-height: 40px; }
 .config-table h2 { font-size: 9px; letter-spacing: .08em; color: var(--mute); }.config-table > div { display: flex; justify-content: space-between; gap: 8px; padding: 4px; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
-.chart-expanded { position: fixed; inset: 0; z-index: 10; margin: 0; overflow-y: auto; background: var(--ground); }
-.chart-expanded .chart-body { height: 340px; } .expanded-head { margin-bottom: 8px; } .expanded-head button { min-width: 52px; min-height: 52px; }
+.chart-expanded { position: fixed; inset: 0; z-index: 10; height: 100dvh; margin: 0; overflow-y: auto; background: var(--ground); display: flex; flex-direction: column; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+.chart-expanded #chart-host { flex: 1; min-height: 180px; display: flex; flex-direction: column; }.chart-expanded .chart-body { flex: 1; min-height: 100px; height: auto; }.chart-expanded .chart-controls [data-action="expand"] { display: none; }
+.expanded-head { margin-bottom: 8px; } .expanded-head button { min-width: 52px; min-height: 52px; }
 .settings { flex-direction: column; margin-top: 12px; }.settings label { display: flex; justify-content: space-between; padding: 8px; border-top: 1px solid var(--rule); }
+.settings select { min-height: 40px; }
+.collapsible { margin: 8px 10px; border: 1px solid var(--frame); background: var(--panel); }.collapsible > summary { cursor: pointer; min-height: 40px; padding: 10px 8px; }.collapsible.attempts { padding: 0 8px 8px; }.collapsible .system-card { margin: 0; border: 0; }
 .compare-list > div { display: flex; align-items: center; min-height: 42px; gap: 8px; border-bottom: 1px solid var(--rule); background: var(--panel); }
 .compare-list .row-texture { align-self: stretch; height: auto; }
 .compare-list a { min-width: 0; flex: 1; overflow-wrap: anywhere; }
