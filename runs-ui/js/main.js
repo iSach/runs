@@ -58,7 +58,7 @@ function requestSeries(run, metric) {
 function chartSeries(entries, params) {
   const hidden = new Set((params.get('hidden') || '').split(',').filter(Boolean).map(Number));
   return entries.filter((item) => !hidden.has(item.slot)).map(({ run, key, slot, entry }) => ({
-    name: run?.name || key, metric: key, unit: run?.config?.runs_meta?.primary_unit || '', slot, superseded:entry.superseded || [],
+    name: run?.name || key, metric: key, unit: params.get('m') === 'primary' ? (run?.config?.runs_meta?.primary_unit || '') : '', slot, superseded:entry.superseded || [],
     points: params.get('smooth') === '1' && /(^train\/|^loss$)/i.test(key) ? ema(entry.points) : entry.points,
   }));
 }
@@ -106,6 +106,7 @@ function addOfflineBanner() {
 }
 function render() {
   const r = route(), runs = store.models();
+  document.body.classList.toggle('selecting',state.selecting);
   const focused = document.activeElement?.id === 'search', position = focused ? document.activeElement.selectionStart : null;
   if (store.loading) root.innerHTML = '<div class="loading">SYNCING EXPERIMENTS…</div>';
   else if (!store.data) root.innerHTML = '<div class="empty">Unable to load data. <button data-action="retry">RETRY</button></div>';

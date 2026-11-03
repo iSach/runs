@@ -47,6 +47,7 @@ try:
             page.locator('.chart-fork').wait_for(state='attached')
             page.get_by_role('button', name='COMPARE LINEAGE').click()
             page.get_by_text('COMPARE · 2 RUNS').wait_for()
+            page.locator('.chart-value .chip-inv').first.wait_for()
             page.goto(f'http://127.0.0.1:{server.server_port}/?demo=1#/', wait_until='networkidle')
             page.get_by_label('Search runs').fill('training-seed-04')
             assert page.locator('.run-link').count() == 2
@@ -57,6 +58,16 @@ try:
                 page.locator('.system-wrapper > summary').click()
                 page.locator('.system-verdict').get_by_text(code, exact=True).wait_for()
                 assert page.locator('.gpu-detail .system-cell').count() == 12
+            page.goto(f'http://127.0.0.1:{server.server_port}/?demo=1#/', wait_until='networkidle')
+            page.evaluate("localStorage.removeItem('runs.compare.demo')")
+            page.reload(wait_until='networkidle')
+            page.get_by_role('button', name='SELECT', exact=True).click()
+            for _ in range(4):
+                page.locator('.select-row[aria-pressed="false"]:not([disabled])').first.click()
+            assert page.locator('.select-row[aria-pressed="true"] .compare-symbol').count() == 4
+            assert page.locator('.select-row[aria-pressed="false"][disabled]').count() == 12
+            page.get_by_text('4/4 · REMOVE ONE').wait_for()
+            page.get_by_role('button', name='CANCEL', exact=True).click()
             page.set_viewport_size({'width':1440,'height':900})
             page.get_by_role('link', name='FLEET', exact=True).click()
             page.get_by_text('GPUS REPORTING').wait_for()
