@@ -33,7 +33,7 @@ const allowed = new Set([
   'get_logs', 'get_alerts', 'get_project_summary', 'get_system_logs', 'get_system_logs_batch', 'get_system_metrics_for_run',
 ]);
 
-export function createApi({ demo = false, fetchImpl = globalThis.fetch, fixtureUrl = './fixtures/demo.json' } = {}) {
+export function createApi({ demo = false, fetchImpl = globalThis.fetch, fixtureUrl = './fixtures/demo.json', apiBase = './api/' } = {}) {
   let fixturePromise;
   async function fixture() {
     if (!fixturePromise) {
@@ -48,7 +48,7 @@ export function createApi({ demo = false, fetchImpl = globalThis.fetch, fixtureU
   async function call(name, params = {}) {
     if (!allowed.has(name)) throw new Error(`Unsupported read endpoint: ${name}`);
     if (demo) return demoCall(await fixture(), name, params);
-    const response = await fetchImpl(`./api/${name}`, {
+    const response = await fetchImpl(`${apiBase}${name}`, {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
     });

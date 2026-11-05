@@ -13,7 +13,9 @@ import { metricRows, escapeHtml as e } from './ui/helpers.js';
 import { route } from './router.js';
 
 const demo = new URLSearchParams(location.search).get('demo') === '1';
-const api = createApi({ demo });
+// The authenticated preview is mounted beneath /preview/, while the existing
+// browser-only Trackio read endpoints remain at /api/ on the same origin.
+const api = createApi({ demo, apiBase: location.pathname.startsWith('/preview/') ? '/api/' : './api/' });
 let config = {};
 try { const response = await fetch('./runs.config.json'); if (response.ok) config = await response.json(); } catch { /* defaults */ }
 const store = new Store(api, { demo, config });

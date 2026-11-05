@@ -1,0 +1,13 @@
+# First Alan staging run
+
+On 2026-11-05, disposable CPU job `38144` on Alan used the existing `users` account and `cpu-big` partition. Slurm reported `COMPLETED`, exit `0:0`, after 64 seconds. The job was synthetic and did not use a research dataset or training process.
+
+The job used `agent/runs_first_smoke.py` with the existing experimental scalar journal and owner-only staging credential on Alan. It recorded 32 steps each for `train/loss` and `val/loss`; each metric was independently read back with exactly steps 0–31, once each. Logging used a local journal and a separate one-shot upload process, retried during the job; a final upload was confirmed and the journal was retained. A subsequent upload found zero new records. The retained journal is under the owner's `~/.local/share/trackio-staging/journals/first-smoke-alan-38144` on Alan. It is private data, not part of the repository.
+
+Two manual, one-shot observer invocations recorded the job running and then completed. An authenticated loopback proxy test using the real staging backend rendered the run and chart; after the final observer update the UI showed `DONE · step 31`. The user's actual passkey session on the public URL was not automated. The live staging view is `https://runs.isach.be/preview/`; add `?demo=1` for the fictional demo.
+
+The observer is **not scheduled**. Its observation becomes stale, and new runs will not get automatic scheduler status until a safe, site-appropriate collector is installed and verified. A browser that previously saw a terminal observation can retain it locally; a fresh browser can instead show `NO DATA` after the observation expires. This is intentional and must not be interpreted as a failure.
+
+Local interruption testing (`scripts/journal_trial.py`) rechecked that a stopped producer's records survive a refused connection and replay without duplicates after a simulated lost response. The Alan job itself did not experience an actual server outage. Neither test proves durability after host or shared-filesystem failure, bounded fsync latency, production overhead, media/system-metric recovery, or the behavior of a full distributed training job. Metric timestamps displayed by Trackio can be upload times. The smoke script only handles scalars and is not a general training integration.
+
+The staging server has local backups but no verified off-host recovery. **Do not rely on this as the only record for valuable training yet.** The next integration needs the actual training project and command, a documented persistent journal location and replay procedure, cluster collector policy, an outage test using that path, a representative overhead measurement, and a tested backup/restore plan.

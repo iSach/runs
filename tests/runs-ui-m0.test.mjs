@@ -37,6 +37,9 @@ test('live client posts the Trackio request shape and surfaces errors', async ()
   assert.equal(request[0], './api/get_all_projects');
   assert.equal(request[1].method, 'POST');
   assert.deepEqual(JSON.parse(request[1].body), {});
+  const preview = createApi({ apiBase:'/api/', fetchImpl: async (...args) => { request = args; return {ok:true,json:async () => ({data:[]})}; } });
+  await preview.getAllProjects();
+  assert.equal(request[0], '/api/get_all_projects');
   const broken = createApi({ fetchImpl: async () => ({ ok: true, json: async () => ({ error: 'broken' }) }) });
   await assert.rejects(broken.getAllProjects(), /broken/);
   await assert.rejects(api.call('bulk_log', {}), /Unsupported/);
