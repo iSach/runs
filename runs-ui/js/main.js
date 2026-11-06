@@ -23,6 +23,9 @@ const store = new Store(api, { demo, config });
 const root = document.getElementById('app');
 const seriesCache = new Map();
 const panels = new Map();
+let chartPointerActive = false, renderDeferred = false;
+let sidebarScroll = 0;
+try { sidebarScroll = Number(sessionStorage.getItem('runs.sidebarScroll')) || 0; } catch { /* optional restoration */ }
 const compareKey = demo ? 'runs.compare.demo' : 'runs.compare';
 function getCompare() { try { const saved = JSON.parse(localStorage.getItem(compareKey)); return Array.isArray(saved) ? saved : []; } catch { return []; } }
 function saved(key, fallback) { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
@@ -116,7 +119,12 @@ function addOfflineBanner() {
   if (store.offline) root.insertAdjacentHTML('afterbegin', `<div class="offline hatch">OFFLINE · snapshot ${e(new Date(store.data.snapshotAt).toLocaleTimeString())} · ages as of snapshot <button data-action="retry">RETRY</button></div>`);
 }
 function render() {
+  if (chartPointerActive) { renderDeferred = true; return; }
+  renderDeferred = false;
   const r = route(), runs = store.models();
+  const sidebar = root.querySelector('.desktop-sidebar');
+  if (sidebar) sidebarScroll = sidebar.scrollTop;
+  state.activeKey = r.parts[0] === 'run' ? runs.find((run) => run.project === r.parts[1] && (r.params.get('id') ? run.id === r.params.get('id') : run.name === r.parts[2]))?.key : null;
   const oldPage = root.dataset.pageKey;
   if (oldPage) for (const panel of root.querySelectorAll('details[data-panel]')) panels.set(`${oldPage}:${panel.dataset.panel}`,panel.open);
   const pageKey = JSON.stringify([r.parts,r.params.get('id')]);
@@ -127,6 +135,8 @@ function render() {
   const more = document.getElementById('more-button');
   if (['fleet','queue','cost'].includes(currentPage)) more.setAttribute('aria-current','page'); else more.removeAttribute('aria-current');
   const focused = document.activeElement?.id === 'search', position = focused ? document.activeElement.selectionStart : null;
+  const chartFocused = document.activeElement?.classList?.contains('chart-plot');
+  const focusedControl = ['run-metric','chart-range','chart-scale'].includes(document.activeElement?.id) ? document.activeElement.id : null;
   if (store.loading) root.innerHTML = '<div class="loading">SYNCING EXPERIMENTS…</div>';
   else if (!store.data) root.innerHTML = '<div class="empty">Unable to load data. <button data-action="retry">RETRY</button></div>';
   else if (!r.parts.length) {
@@ -140,7 +150,7 @@ function render() {
       root.innerHTML = runView(run, r.params, state.compare.some((item) => item.key === run.key), runs);
       addOfflineBanner();
       desktopLayout(runs);
-      root.querySelector('.chart-card').insertAdjacentHTML('afterbegin', '<div id="chart-notice" class="t-label"></div>');
+      root.querySelector('.chart-card').insertAdjacentHTML('beforeend', '<div id="chart-notice" class="t-label"></div>');
       if (r.params.get('x') === '1') {
         const card = root.querySelector('.chart-card');
         card.classList.add('chart-expanded');
@@ -173,6 +183,10 @@ function render() {
     drawCompareChart(selectedRuns, r.params);
   } else root.innerHTML = '<div class="empty"><a href="#/">‹ RUNS</a><p>Page not found.</p></div>';
   if (focused) { const input = document.getElementById('search'); input?.focus(); if (position !== null) input?.setSelectionRange(position, position); }
+  if (chartFocused) root.querySelector('.chart-plot')?.focus({preventScroll:true});
+  if (focusedControl) document.getElementById(focusedControl)?.focus({preventScroll:true});
+  const newSidebar = root.querySelector('.desktop-sidebar');
+  if (newSidebar) newSidebar.scrollTop = sidebarScroll;
   document.getElementById('compare-count').textContent = state.compare.length ? ` ${state.compare.length}` : '';
 }
 root.addEventListener('click', (event) => {
@@ -207,6 +221,9 @@ root.addEventListener('click', (event) => {
   if (action === 'theme') { state.theme = state.theme === 'system' ? 'light' : state.theme === 'light' ? 'dark' : 'system'; try { localStorage.setItem('runs.theme',state.theme); } catch {} applyPreferences(); render(); }
   if (action === 'density') { state.density = state.density === 'compact' ? 'comfy' : 'compact'; try { localStorage.setItem('runs.density',state.density); } catch {} applyPreferences(); render(); }
 });
+root.addEventListener('pointerdown', (event) => { if (event.target.closest('.chart-plot')) chartPointerActive = true; });
+for (const name of ['pointerup','pointercancel']) document.addEventListener(name, () => { if (chartPointerActive) { chartPointerActive = false; if (renderDeferred) requestAnimationFrame(render); } });
+root.addEventListener('scroll', (event) => { if (event.target.classList?.contains('desktop-sidebar')) { sidebarScroll = event.target.scrollTop; try { sessionStorage.setItem('runs.sidebarScroll',String(sidebarScroll)); } catch {} } },true);
 root.addEventListener('input', (event) => { if (event.target.id === 'search') { state.query = event.target.value; saveOverviewParams(); render(); } });
 document.addEventListener('pointerdown', (event) => { if (!event.target.closest('.chart-card')) document.getElementById('chart-host')?.dispatchEvent(new Event('chart-clear')); });
 const moreSheet = document.getElementById('more-sheet');
@@ -226,6 +243,7 @@ window.addEventListener('hashchange', () => {
   if (current.parts[0] === 'compare') { state.selecting = false; loadCompareLink(current.params); }
   if (!current.parts.length && current.params.size) { state.status = current.params.get('status') || ''; state.project = current.params.get('project') || ''; state.query = current.params.get('q') || ''; state.value = current.params.get('value') || 'val'; }
   render();
+  if (current.parts.length) window.scrollTo(0,0);
   if (!current.parts.length) { try { requestAnimationFrame(() => window.scrollTo(0,Number(sessionStorage.getItem('runs.overviewScroll')) || 0)); } catch {} }
 });
 if (route().parts[0] === 'compare') loadCompareLink(route().params);

@@ -39,6 +39,19 @@ With the synthetic fixture, Chromium touch emulation and the fallback font, `tes
 
 The greyscale phone overview uses diagonal state stripes for STALE, with non-state system verdicts untextured. The fleet summary retains the STALE stripe in its aggregate bar. The 12 theme/size screenshots and greyscale overview were regenerated. No raw hex values occur outside `runs-ui/styles/tokens.css`.
 
+## Chart-first and desktop focus, 2026-11-06
+
+The repeated run metric tiles and chart tabs are now one selector with latest/best summaries. Legacy metric URL aliases remain supported, and logged custom scalars can be selected by name. Best direction is explicit for configured primary metrics; loss uses a minimum, while arbitrary metrics have no guessed direction. Full-history summaries are distinguished from sampled/cached summaries. Chart Options retains scale, range, smoothing, superseded values, lineage, expansion, and series visibility. Previous/next sample buttons supplement touch selection. System, jobs, config and chart-option disclosure states persist through rerenders.
+
+The desktop ledger is 400px wide with independent scrolling, a visible current-run outline and preserved scroll position during metric changes and refreshes. The plot measures 956px wide at the tested 1440px viewport. Phone rows remain 26px by default and comparison selection remains a single 40px row target. Tokens and state textures are unchanged. Refreshes defer chart replacement until a pointer gesture finishes, loading notices sit below the plot, and keyboard/control focus is restored during rerenders.
+
+| Viewport | First row top | Shortest visible name | Run plot top | Plot movement on tap | Sidebar width |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 390 × 844 | 225.69 px | 16 characters | 328.78 px | 0 px | — |
+| 1440 × 900 | 313 px | 16 characters | 390.78 px | 0 px | 400 px |
+
+The phone measurement includes the demo's timeout warning. Both themes and all three requested screens were regenerated at 390px and 1440px, plus a greyscale overview. The automated tests cover sample stepping, preserved sidebar position, active-row semantics, four-run selection, lineage and expanded chart interaction, and API routing. These remain headless Chromium/fallback-font checks. No raw hex was found outside the token file, and licensed font files remain untracked.
+
 ## Device
 
 - Verify Safari's diagonal chart drags and pointer cancellation, long press, and page scroll versus horizontal selection.
@@ -46,3 +59,4 @@ The greyscale phone overview uses diagonal state stripes for STALE, with non-sta
 - Perform the audit's 20 one-handed row taps while scrolling; if more than one opens the wrong run, reconsider the compact default with the owner.
 - Check the bottom navigation and MORE sheet against the home indicator in browser and home-screen modes.
 - Check small-label readability outdoors with the licensed Berkeley Mono installed. The recorded measurements use the fallback font and do not establish real-device results.
+- Try the new metric picker, sample-step buttons and Chart Options with one thumb; check that selection remains visible while opening and closing options.
