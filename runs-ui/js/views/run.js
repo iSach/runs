@@ -31,8 +31,9 @@ export function runView(run, params, selected, allRuns = []) {
     return `<div class="attempt-row"><span class="state-icon tx-${texture}" aria-hidden="true"></span> JOB ${e(job ?? '—')} · ${e(status || 'UNKNOWN')} · ${formatStep(attempt.firstStep)}–${formatStep(attempt.lastStep)} · observed ${span}</div>`;
   }).join('');
   const schedulerTexture = !d.schedulerFresh ? 'unk' : ['PENDING','CONFIGURING'].includes(d.schedulerState) ? 'queue' : ['RUNNING','COMPLETING'].includes(d.schedulerState) ? 'run' : d.schedulerState === 'COMPLETED' ? 'done' : ['FAILED','TIMEOUT','OUT_OF_MEMORY','CANCELLED','NODE_FAIL','PREEMPTED'].includes(d.schedulerState) ? 'fail' : 'unk';
+  const historicalState = d.schedulerStateAt && d.schedulerAt-d.schedulerStateAt > 60000 ? ` · last observed ${formatAge(d.schedulerStateAt,run.now)} ago` : '';
   const signals = [
-    ['SCHED', d.schedulerFresh ? d.schedulerState || 'NO JOB' : d.terminal ? `Last known ${d.terminal} · cluster unavailable` : run.jobId ? 'Unknown · cluster unavailable' : 'Local run', schedulerTexture],
+    ['SCHED', d.schedulerFresh ? `${d.schedulerState || 'NO JOB'}${historicalState}` : d.terminal ? `Last known ${d.terminal} · cluster unavailable` : run.jobId ? 'Unknown · cluster unavailable' : 'Local run', schedulerTexture],
     ['PROG', d.lastLogAt ? `Last metric data received ${formatAge(d.lastLogAt,run.now)} ago` : 'No progress recorded', d.progressFresh ? 'run' : d.schedulerFresh ? 'stale' : 'unk'],
     ['SYNC', d.schedulerAt ? `Cluster observation ${formatAge(d.schedulerAt,run.now)} ago${d.schedulerFresh ? '' : ' · stale'}` : 'No cluster observation', d.schedulerFresh ? 'run' : 'unk'],
     ['CKPT', ckpt.last ? `last @${formatStep(ckpt.last.step)} · received ${formatAge(ckpt.last.timestamp,run.now)} ago · ${ckpt.points.length} observed${ckpt.cadence ? ` · every ${formatStep(ckpt.cadence)}` : ''}` : 'No checkpoint recorded', null],

@@ -1,6 +1,14 @@
 # Runs Slurm observer (experimental)
 
-This directory contains a one-shot per-cluster Slurm observer and a metadata helper. Neither is deployed by this repository. The observer queries the current user's jobs in batches and writes one `_runs_sched/<cluster>` Trackio record with a producer-side observation timestamp. A failed scheduler query emits `agent/error=1` with no partial job states; the frontend treats this observation as unknown.
+This directory contains the one-shot Slurm parser, a durable scheduled observer, and a metadata helper. The observer queries the current user's jobs in batches and writes `_runs_sched/<cluster>` Trackio records with a producer-side observation timestamp. A failed scheduler query emits `agent/error=1` with no partial job states; the frontend treats this observation as unknown. Training integration remains separate from scheduler collection.
+
+## Automatic Alan monitoring
+
+`install_alan_monitor.py` installs a managed one-minute entry in the owner's Alan crontab through the existing verified SSH route. It reuses the existing staging Python and owner-only token file on Alan, preserves unrelated cron entries, and saves a private crontab backup. Run it from the repository with `.venv/bin/python agent/install_alan_monitor.py` after validating the source. It does not change login-session persistence or require a running browser.
+
+`runs_observer_service.py` writes every observation to its local SQLite queue before uploading, verifies accepted metric IDs and configuration, and only then removes queued observations. A retry uses the same IDs. The queue is bound to its server, cluster, and user; collection and upload failures back off to at most 15-minute intervals. Overlap is prevented by a process lock and each scheduled invocation has a 55-second wall-clock limit. Pending records are capped at 32 MiB; at capacity additional snapshots stop with an error while retained job facts remain local. Old queued records are not discarded to make room.
+
+Terminal job facts are retained for 90 days after Slurm last returns them, beyond the seven-day accounting query, and included in subsequent healthy snapshots. A fresh running or pending observation replaces a prior terminal fact on requeue. Historical state timestamps remain distinct from the current cluster heartbeat. See `docs/runs-ui/ALAN_MONITORING.md` for deployment verification, storage paths, and rollback.
 
 ## Try without sending data
 
@@ -16,7 +24,7 @@ For an eventual service, use a dedicated environment with pinned Trackio 0.44.0;
 
 The `runs-agent.service.example` and `runs-agent.timer.example` files show a user-systemd arrangement for sites that permit it. Before use, copy them into the user's service directory under their final `.service` / `.timer` names, adjust paths and interval, provision an owner-only environment file with the three variables above, and check `systemctl --user` availability and site policy. The service manager prevents overlap of one service instance; other launch mechanisms need their own lock. These examples are not installed or enabled automatically.
 
-The native Trackio client has known offline recovery gaps. This observer does not provide durable replay, exactly-once delivery, or guaranteed shutdown latency. If an upload is lost, the dashboard can show `NO DATA`; it must not invent failure or completion. The agent's observation time lets the frontend reject a delayed old heartbeat, but it does not by itself preserve every terminal event. Test real cluster behavior and clock synchronization before relying on these statuses.
+The original native-SDK path in `runs_slurm_agent.py` has known offline recovery gaps. The scheduled service uses its own verified scalar queue instead. This improves retry behaviour but cannot recover events the scheduler never returned, or data lost with the host/filesystem. A missing fresh heartbeat remains `NO DATA`. Optional system metrics, training journals and research backup/recovery need their own validation.
 
 ## Training metadata helper
 

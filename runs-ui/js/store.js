@@ -1,4 +1,4 @@
-import { deriveRun, reconcileLogs, systemVerdict } from './derive.js';
+import { deriveRun, reconcileLogs, systemVerdict, timestamp } from './derive.js';
 
 const SNAPSHOT_KEY = 'runs.snapshot';
 const TERMINAL_KEY = 'runs.terminal';
@@ -25,18 +25,23 @@ export class Store {
       const projects = all.filter((p) => !p.startsWith('_'));
       const schedRecords = all.includes('_runs_sched') ? await this.api.getRunsForProject('_runs_sched') : [];
       const scheduler = {};
+      const observedNow = this.demo ? Date.parse('2026-11-02T16:00:00Z') : Date.now();
       await Promise.all(schedRecords.map(async (record) => {
         const logs = await this.api.getLogs('_runs_sched', record.name, record.id);
         // Buffered uploads can arrive out of order. Prefer the agent's own
         // observation time, never the time at which Trackio received a row.
         const latest = logs.reduce((best, row) => {
           const observed = Number(row['agent/observed_unix']) || (this.demo ? Date.parse(row.timestamp) / 1000 : 0);
+          if (!Number.isFinite(observed) || observed <= 0 || observed*1000 > observedNow+60000) return best;
           const previous = best ? Number(best['agent/observed_unix']) || (this.demo ? Date.parse(best.timestamp) / 1000 : 0) : -1;
           return observed > previous ? row : best;
         }, null);
         if (!latest) return;
         const observedAt = latest['agent/observed_unix'] ? latest['agent/observed_unix'] * 1000 : (this.demo ? latest.timestamp : null);
-        scheduler[record.name] = { row: latest, logs, observedAt, error: latest['agent/error'] === 1 };
+        // Native/manual collectors can leave several records with the same
+        // cluster name. Network completion order must not choose the winner.
+        const existing = scheduler[record.name];
+        if (!existing || timestamp(observedAt) > timestamp(existing.observedAt)) scheduler[record.name] = { row: latest, logs, observedAt, error: latest['agent/error'] === 1 };
       }));
       const runsByProject = await Promise.all(projects.map(async (project) => {
         const [records, configs] = await Promise.all([this.api.getRunsForProject(project), this.api.getRunConfigs(project)]);
@@ -77,9 +82,10 @@ export class Store {
       const state = sched?.row?.[`job/${jobId}/state`];
       const id = keyFor(r.project, r.id);
       const derived = deriveRun({ jobId, logs: r.logs, now, thresholds: this.config.thresholds,
-        scheduler: sched ? { observedAt: sched.observedAt, state, error: sched.error } : null,
+        scheduler: sched ? { observedAt: sched.observedAt, state, stateObservedAt:sched.row?.[`job/${jobId}/observed_unix`]*1000, error: sched.error } : null,
         previousTerminal: this.terminal[id] });
       if (derived.terminal && this.terminal[id] !== derived.terminal) { this.terminal[id] = derived.terminal; terminalChanged = true; }
+      else if (!derived.terminal && derived.schedulerFresh && derived.schedulerState && this.terminal[id]) { delete this.terminal[id]; terminalChanged = true; }
       return { ...r, cluster, jobId, derived, system:systemVerdict(r.systemLogs,now,this.config.system,r.logs), history:reconcileLogs(r.logs), schedulerRows:sched?.row || {}, monitoringConfig:this.config, now, key: id };
     });
     if (terminalChanged && !this.demo) write(TERMINAL_KEY, this.terminal);

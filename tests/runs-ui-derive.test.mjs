@@ -18,6 +18,8 @@ test('scheduler states, stale and silence are honest', () => {
 test('terminal observations stay sticky, but old unconfirmed data cannot invent failure', () => {
   assert.equal(run(2, 20, [], { previousTerminal: 'TIMEOUT' }).code, 'TIMEOUT');
   assert.equal(run(4, 20).state, 'unk');
+  assert.equal(run(2, 1, [log(1)], {previousTerminal:'TIMEOUT'}).state, 'run');
+  assert.equal(run(1, 1, [log(1)], {previousTerminal:'COMPLETED'}).state, 'queue');
   assert.equal(deriveRun({ now, logs: [log(1)] }).state, 'run');
   assert.equal(deriveRun({ now, logs: [log(40)] }).code, 'QUIET');
 });

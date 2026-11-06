@@ -31,8 +31,9 @@ export function deriveRun({ jobId = null, scheduler = null, previousTerminal = n
   const schedulerFresh = schedulerAt !== null && schedulerAt <= now + 60000 && now - schedulerAt <= syncLost && scheduler?.error !== true;
   const raw = scheduler?.state;
   const observed = typeof raw === 'number' ? STATE[raw] : raw;
-  const terminal = TERMINAL.has(observed) && schedulerFresh ? observed : (TERMINAL.has(previousTerminal) ? previousTerminal : null);
-  const result = { lastStep: last?.step ?? null, lastLogAt: lastAt, cadence, progressFresh, schedulerFresh, schedulerAt, schedulerState: observed ?? null, terminal };
+  const terminal = TERMINAL.has(observed) && schedulerFresh ? observed : ((!schedulerFresh || !observed) && TERMINAL.has(previousTerminal) ? previousTerminal : null);
+  const schedulerStateAt = timestamp(scheduler?.stateObservedAt) ?? schedulerAt;
+  const result = { lastStep: last?.step ?? null, lastLogAt: lastAt, cadence, progressFresh, schedulerFresh, schedulerAt, schedulerStateAt, schedulerState: observed ?? null, terminal };
   if (terminal) return { ...result, state: terminal === 'COMPLETED' ? 'done' : 'fail', code: LABEL[terminal] || terminal };
   // Local jobs have no cluster signal; do not let a missing heartbeat hide them.
   if (!jobId) return { ...result, state: progressFresh ? 'run' : 'unk', code: progressFresh ? 'RUN' : 'QUIET' };
