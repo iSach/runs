@@ -62,7 +62,7 @@ export function mountChart(host, { series = [], selectedStep = null, onSelect = 
   if (![1, .5, .2].includes(range)) range = 1;
   const clean = series.map((s, i) => ({ ...s, slot: s.slot ?? i, points: s.points.filter((p) => Number.isFinite(p.step) && Number.isFinite(p.value)).slice().sort((a,b) => a.step-b.step) }));
   let pin = Number.isFinite(selectedStep) ? selectedStep : null, hover = null, gesture = null;
-  host.innerHTML = '<div class="chart-readout"></div><div class="sr-only chart-announcement" aria-live="polite"></div><div class="chart-body"><div class="chart-y"></div><div class="chart-plot" tabindex="0" role="application" aria-label="Interactive chart. Use left and right arrows to select a sample, Escape to clear."><svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg><div class="chart-markers" aria-hidden="true"></div></div></div><div class="chart-x"></div>';
+  host.innerHTML = '<div class="chart-readout"></div><div class="sr-only chart-announcement" aria-live="polite"></div><div class="chart-body"><div class="chart-y"></div><div class="chart-plot" tabindex="0" role="application" aria-label="Interactive chart. Use left and right arrows to select a sample, Escape to clear."><svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg><div class="chart-markers" aria-hidden="true"></div></div></div><div class="chart-x"></div><div class="chart-step-controls"><button type="button" data-previous-sample aria-label="Previous sample">‹ PREV</button><button type="button" data-next-sample aria-label="Next sample">NEXT ›</button><button type="button" data-latest-sample>LATEST</button></div>';
   const plot = host.querySelector('.chart-plot'), svg = plot.querySelector('svg'), markers = plot.querySelector('.chart-markers'), readout = host.querySelector('.chart-readout'), yAxis = host.querySelector('.chart-y'), xAxis = host.querySelector('.chart-x');
   const all = clean.flatMap((s) => s.points);
   const maxStep = all.length ? all.reduce((v,p) => Math.max(v,p.step), -Infinity) : 1;
@@ -128,6 +128,9 @@ export function mountChart(host, { series = [], selectedStep = null, onSelect = 
       return `<div class="chart-value"><svg viewBox="0 0 30 12" aria-hidden="true"><path d="M0 6H30" class="chart-line ls-${s.slot}"/>${seriesMarker(s.slot,15,6,6)}</svg><span>${e(s.name)} <small>${e(label)}</small></span><strong>${beyond ? '—' : formatValue(point?.value)}${old}${!beyond && minimum !== null && point?.value === minimum ? ' <span class="chip chip-inv">MIN</span>' : ''}</strong></div>`;
     }).join('');
     readout.innerHTML = `<div class="readout-head">${!all.length ? 'NO STEPS YET' : selected == null ? `LATEST · STEP ${formatStep(maxStep)}` : `<span><span class="chip chip-sel">STEP ${formatStep(selected)}</span>${pin !== null && hover === null ? ' · PINNED' : ''}</span>`} <button data-clear type="button" ${selected == null ? 'disabled' : ''}>CLEAR ×</button></div>${showSuperseded ? `<div class="superseded-note">${ghostStart === null ? '' : `RESUMED @${formatStep(ghostStart)} · earlier values shaded`}</div>` : ''}${rows}`;
+    const index = pin === null ? densest.length-1 : nearestIndex(densest,pin);
+    host.querySelector('[data-previous-sample]').disabled = index <= 0;
+    host.querySelector('[data-next-sample]').disabled = !densest.length || index >= densest.length-1;
   }
   function stepAt(clientX) { const rect = plot.getBoundingClientRect(); const t = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)); const target = minStep + t * (maxStep - minStep); return densest[nearestIndex(densest, target)]?.step ?? null; }
   function select(step, announce = true) { pin = step; hover = null; onSelect(step); draw(); if (announce) host.querySelector('.chart-announcement').textContent = step === null ? 'Selection cleared' : `Pinned step ${formatStep(step)}`; }
@@ -153,6 +156,9 @@ export function mountChart(host, { series = [], selectedStep = null, onSelect = 
     if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') { ev.preventDefault(); const index = pin === null ? (ev.key === 'ArrowLeft' ? densest.length : -1) : nearestIndex(densest, pin); const next = Math.max(0, Math.min(densest.length - 1, index + (ev.key === 'ArrowRight' ? 1 : -1))); if (densest[next]) select(densest[next].step); }
   });
   readout.addEventListener('click', (ev) => { if (ev.target.closest('[data-clear]')) select(null); });
+  host.querySelector('[data-previous-sample]').addEventListener('click', () => { const index = pin === null ? densest.length-1 : nearestIndex(densest,pin); if (index > 0) select(densest[index-1].step); });
+  host.querySelector('[data-next-sample]').addEventListener('click', () => { const index = pin === null ? densest.length-1 : nearestIndex(densest,pin); if (index+1 < densest.length) select(densest[index+1].step); });
+  host.querySelector('[data-latest-sample]').addEventListener('click', () => select(null));
   host.addEventListener('chart-clear', () => { if (pin !== null) select(null); });
   draw();
   return { destroy() { host.replaceChildren(); } };

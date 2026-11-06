@@ -161,6 +161,7 @@ trackio.finish()
             assert 'step=' in page.url
             page.keyboard.press('Escape')
             assert 'step=' not in page.url
+            page.locator('.chart-options > summary').click()
             page.get_by_role('button', name='EXPAND ⤢').click()
             assert page.locator('.chart-expanded').is_visible()
             page.get_by_role('button', name='CLOSE ×').click()

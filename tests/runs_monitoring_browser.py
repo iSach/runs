@@ -33,6 +33,7 @@ try:
             page.locator('.chart-plot').wait_for()
             assert page.locator('.checkpoint-marker').count() == 3
             page.get_by_text('last @30k', exact=False).wait_for()
+            page.locator('.chart-options > summary').click()
             page.get_by_role('button', name='□ SUPERSEDED').click()
             page.locator('.chart-ghost').first.wait_for()
             plot = page.locator('.chart-plot')

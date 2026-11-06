@@ -1,7 +1,7 @@
 import { createApi } from './api.js';
 import { Store } from './store.js';
 import { overview } from './views/overview.js';
-import { runView, metricChoices } from './views/run.js';
+import { runView, metricChoices, selectedRunMetric } from './views/run.js';
 import { compareView, compareMetric } from './views/compare.js';
 import { fleetView } from './views/fleet.js';
 import { queueView } from './views/queue.js';
@@ -11,6 +11,7 @@ import { reconcileMetric } from './derive.js';
 import { checkpoints, childrenOf, lineageOf, parentOf, runMeta } from './lineage.js';
 import { metricRows, escapeHtml as e } from './ui/helpers.js';
 import { route } from './router.js';
+import { formatValue } from './format.js';
 
 const demo = new URLSearchParams(location.search).get('demo') === '1';
 // The authenticated preview is mounted beneath /preview/, while the existing
@@ -21,6 +22,7 @@ try { const response = await fetch('./runs.config.json'); if (response.ok) confi
 const store = new Store(api, { demo, config });
 const root = document.getElementById('app');
 const seriesCache = new Map();
+const panels = new Map();
 const compareKey = demo ? 'runs.compare.demo' : 'runs.compare';
 function getCompare() { try { const saved = JSON.parse(localStorage.getItem(compareKey)); return Array.isArray(saved) ? saved : []; } catch { return []; } }
 function saved(key, fallback) { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
@@ -71,7 +73,7 @@ function showSeriesSettings(entries, params) {
   settings.insertAdjacentHTML('beforeend', `<div>SHOW ${entries.map(({run,key,slot}) => `<button data-series="${slot}" aria-pressed="${!hidden.has(slot)}">${hidden.has(slot) ? '□' : '■'} ${e(run?.name || key)}</button>`).join('')}</div>`);
 }
 function drawRunChart(run, params, allRuns) {
-  const choices = metricChoices(run), selected = choices.find((m) => m.id === params.get('m')) || choices[0];
+  const selected = selectedRunMetric(run,params.get('m'));
   const useLineage = params.get('lineage') === '1';
   const family = useLineage ? lineageOf(run,allRuns) : [];
   const root = family[0], forkSteps = family.slice(1).map((item) => runMeta(item).parent?.step).filter(Number.isFinite);
@@ -84,6 +86,13 @@ function drawRunChart(run, params, allRuns) {
   if (notice) notice.textContent = entries.some((x) => x.entry.error) ? 'Full history unavailable · showing cached samples' : entries.some((x) => x.entry.loading) ? 'Loading full history…' : entries.some((x) => x.entry.uncertain && x.entry.superseded?.length) ? 'Overwritten values use server receipt order; equal timestamps can be ambiguous.' : '';
   const chosen = params.get('step');
   showSeriesSettings(entries, params);
+  const summary = host.closest('.chart-card')?.querySelector('.metric-summary');
+  const selectedEntry = entries.find((item) => item.key === selected.key && (!item.run || item.run.key === run.key))?.entry;
+  if (summary && selectedEntry) {
+    const points = selectedEntry.points, direction = summary.dataset.bestDirection;
+    const best = points.length && direction ? points.reduce((value,point) => direction === 'max' ? Math.max(value,point.value) : Math.min(value,point.value),points[0].value) : null;
+    summary.innerHTML = `<span>LATEST <strong>${formatValue(points.at(-1)?.value)}</strong></span>${best !== null ? `<span>${selectedEntry.loading || selectedEntry.error ? 'SAMPLED ' : ''}${e(direction.toUpperCase())} <strong>${formatValue(best)}</strong></span>` : ''}`;
+  }
   const showSuperseded = params.get('ghost') === '1' || (params.get('ghost') === null && matchMedia('(min-width: 1024px)').matches);
   const series = chartSeries(entries, params).map((item) => useLineage && root && item.slot === 0 && forkSteps.length ? {...item,points:item.points.filter((p) => p.step <= Math.max(...forkSteps))} : item);
   mountChart(host, { series, selectedStep: chosen === null ? null : Number(chosen), scale: params.get('y') || 'auto', range: Number(params.get('range') || 1), showSuperseded, checkpointSteps:checkpoints(run.logs).points.map((p) => p.step), resumedSteps:(run.history?.attempts || []).map((a) => a.resumeStep).filter(Number.isFinite), forkStep:useLineage ? forkStep : null, onSelect: (step) => setParams({step}, false) });
@@ -108,6 +117,10 @@ function addOfflineBanner() {
 }
 function render() {
   const r = route(), runs = store.models();
+  const oldPage = root.dataset.pageKey;
+  if (oldPage) for (const panel of root.querySelectorAll('details[data-panel]')) panels.set(`${oldPage}:${panel.dataset.panel}`,panel.open);
+  const pageKey = JSON.stringify([r.parts,r.params.get('id')]);
+  root.dataset.pageKey = pageKey;
   document.body.classList.toggle('selecting',state.selecting);
   const currentPage = ['compare','fleet','queue','cost'].includes(r.parts[0]) ? r.parts[0] : '';
   for (const link of document.querySelectorAll('.bottom-nav a, .more-sheet a')) { if (link.getAttribute('href') === `#/${currentPage}`) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current'); }
@@ -132,8 +145,9 @@ function render() {
         const card = root.querySelector('.chart-card');
         card.classList.add('chart-expanded');
         card.insertAdjacentHTML('afterbegin', `<div class="expanded-head"><strong>${e(run.name)}</strong><button data-action="expand">CLOSE ×</button></div>`);
-        card.insertAdjacentHTML('beforeend', `<div class="settings"><label>RANGE <select id="chart-range"><option value="1">ALL</option><option value="0.5" ${r.params.get('range') === '0.5' ? 'selected' : ''}>LAST 50%</option><option value="0.2" ${r.params.get('range') === '0.2' ? 'selected' : ''}>LAST 20%</option></select></label><label>Y AXIS <select id="chart-scale"><option value="auto">AUTO</option><option value="lin" ${r.params.get('y') === 'lin' ? 'selected' : ''}>LINEAR</option><option value="log" ${r.params.get('y') === 'log' ? 'selected' : ''}>LOG</option></select></label></div>`);
+        if (!card.querySelector('.settings')) card.insertAdjacentHTML('beforeend', `<div class="settings"><label>RANGE <select id="chart-range"><option value="1">ALL</option><option value="0.5" ${r.params.get('range') === '0.5' ? 'selected' : ''}>LAST 50%</option><option value="0.2" ${r.params.get('range') === '0.2' ? 'selected' : ''}>LAST 20%</option></select></label><label>Y AXIS <select id="chart-scale"><option value="auto">AUTO</option><option value="lin" ${r.params.get('y') === 'lin' ? 'selected' : ''}>LINEAR</option><option value="log" ${r.params.get('y') === 'log' ? 'selected' : ''}>LOG</option></select></label></div>`);
       }
+      for (const panel of root.querySelectorAll('details[data-panel]')) { const key = `${pageKey}:${panel.dataset.panel}`; if (panels.has(key)) panel.open = panels.get(key); }
       drawRunChart(run, r.params, runs);
     }
   } else if (r.parts[0] === 'cost') {
@@ -201,6 +215,7 @@ document.getElementById('more-close').addEventListener('click', () => moreSheet.
 moreSheet.addEventListener('click', (event) => { if (event.target.closest('a') || event.target === moreSheet) moreSheet.close(); });
 matchMedia('(min-width: 1024px)').addEventListener('change', () => { if (moreSheet.open) moreSheet.close(); render(); });
 root.addEventListener('change', (event) => {
+  if (event.target.id === 'run-metric') setParams({m:event.target.value});
   if (event.target.id === 'project') { state.project = event.target.value; saveOverviewParams(); render(); }
   if (event.target.id === 'value') { state.value = event.target.value; saveOverviewParams(); render(); }
   if (event.target.id === 'chart-range') setParams({ range: event.target.value });

@@ -62,6 +62,11 @@ try:
                 assert 'step=' in page.url
                 page.get_by_role('button', name='CLEAR ×').click()
                 assert 'step=' not in page.url
+                page.get_by_role('button', name='Previous sample').click()
+                assert 'step=' in page.url
+                page.get_by_role('button', name='LATEST', exact=True).click()
+                assert 'step=' not in page.url
+                page.locator('.chart-options > summary').click()
                 scale = page.locator('[data-action="toggle-scale"]')
                 assert 'AUTO·' in scale.inner_text()
                 scale.click(); assert scale.inner_text() == 'Y: LIN'
