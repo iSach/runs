@@ -1,3 +1,4 @@
+import { selectedRunMetric } from '../metrics.js';
 export function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 export function seriesMarker(slot, x, y, size = 9) {
   const half = size / 2;
@@ -11,6 +12,8 @@ export function seriesSwatch(slot) {
 }
 export function metricRows(run, name) { return run.history?.current?.[name] || run.logs.filter((row) => Number.isFinite(row[name])).map((row) => ({ step: row.step, value: row[name], timestamp: row.timestamp })); }
 export function selectedMetric(run, choice = 'val') {
+  if (choice?.startsWith('metric:')) return choice.slice(7);
+  if (choice === 'project') return selectedRunMetric(run).key;
   const meta = run.config?.runs_meta || run.config?._runs;
   const candidates = choice === 'train' ? ['train/loss', 'loss'] : choice === 'primary' ? [meta?.primary_metric, 'val/loss', 'loss'] : ['val/loss', 'eval/loss', 'loss'];
   return candidates.find((key) => key && run.logs.some((row) => Number.isFinite(row[key]))) || candidates.find(Boolean);

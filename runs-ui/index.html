@@ -9,8 +9,8 @@
 </head>
 <body>
   <main id="app"><div class="loading">SYNCING EXPERIMENTS…</div></main>
-  <nav class="bottom-nav" aria-label="Main navigation"><a href="#/">RUNS</a><a href="#/compare">COMPARE<span id="compare-count"></span></a><a class="desktop-only" href="#/fleet">FLEET</a><a class="desktop-only" href="#/queue">QUEUE</a><a class="desktop-only" href="#/cost">COST</a><button class="mobile-only" id="more-button" type="button" aria-haspopup="dialog" aria-controls="more-sheet">MORE</button></nav>
-  <dialog id="more-sheet" class="more-sheet" aria-labelledby="more-title"><div class="more-head"><strong id="more-title">MORE</strong><button type="button" id="more-close" aria-label="Close menu">CLOSE ×</button></div><a href="#/fleet">FLEET</a><a href="#/queue">QUEUE</a><a href="#/cost">COST</a></dialog>
+  <nav class="bottom-nav" aria-label="Main navigation"><a href="#/">RUNS</a><a href="#/compare">COMPARE<span id="compare-count"></span></a><a class="desktop-only" href="#/fleet">FLEET</a><a class="desktop-only" href="#/queue">QUEUE</a><a class="desktop-only" href="#/cost">COST</a><button class="desktop-only" data-open-workspace>VIEWS</button><button class="mobile-only" id="more-button" type="button" aria-haspopup="dialog" aria-controls="more-sheet">MORE</button></nav>
+  <dialog id="more-sheet" class="more-sheet" aria-labelledby="more-title"><div class="more-head"><strong id="more-title">MORE</strong><button type="button" id="more-close" aria-label="Close menu">CLOSE ×</button></div><a href="#/fleet">FLEET</a><a href="#/queue">QUEUE</a><a href="#/cost">COST</a><button data-open-workspace>VIEWS & METRICS</button></dialog>
   <script type="module" src="./js/main.js"></script>
 </body>
 </html>

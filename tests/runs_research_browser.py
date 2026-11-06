@@ -1,0 +1,59 @@
+"""Browser regression for device-local views and scientific workflow controls."""
+import functools
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import threading
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+CHROME = Path.home()/'.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux-arm64/chrome-headless-shell'
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+
+def main():
+    server = ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(ROOT/'runs-ui')))
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=str(CHROME),headless=True,args=['--no-sandbox'])
+            for width in (390,1440):
+                page = browser.new_page(viewport={'width':width,'height':900},has_touch=width==390,is_mobile=width==390)
+                errors = []
+                page.on('pageerror',lambda error:errors.append(str(error)))
+                page.goto(f'http://127.0.0.1:{server.server_port}/?demo=1',wait_until='networkidle')
+                page.get_by_label('Search runs').fill('training-seed-01')
+                if width == 390:
+                    page.get_by_role('button',name='MORE',exact=True).click()
+                page.locator('[data-open-workspace]:visible').click()
+                sheet = page.locator('.workspace-sheet')
+                sheet.locator('input[name="name"]').fill('My validation view')
+                sheet.get_by_role('button',name='SAVE CURRENT VIEW').click()
+                sheet.get_by_label('Pin val/loss',exact=True).check()
+                sheet.locator('[name="defaultMetric"]').select_option('val/loss')
+                sheet.get_by_role('button',name='SAVE METRIC DEFAULTS').click()
+                sheet.get_by_text('Metric defaults saved.',exact=True).wait_for()
+                sheet.get_by_label('Close views and metrics').click()
+                page.get_by_label('Search runs').fill('other')
+                page.reload(wait_until='networkidle')
+                if width == 390:
+                    page.get_by_role('button',name='MORE',exact=True).click()
+                page.locator('[data-open-workspace]:visible').click()
+                sheet.get_by_role('link',name='My validation view').click()
+                page.wait_for_function("() => document.getElementById('search').value === 'training-seed-01'")
+                assert page.locator('.run-link').count() == 1
+                assert not errors, errors
+                page.close()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+    print('PASS: phone and desktop saved-view persistence, project pins and defaults')
+
+
+if __name__ == '__main__':
+    main()

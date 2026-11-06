@@ -1,3 +1,5 @@
+import { metricDefinition } from './metrics.js';
+import { mountWorkspace } from './ui/workspace.js';
 import { createApi } from './api.js';
 import { Store } from './store.js';
 import { overview } from './views/overview.js';
@@ -21,6 +23,8 @@ let config = {};
 try { const response = await fetch('./runs.config.json'); if (response.ok) config = await response.json(); } catch { /* defaults */ }
 const store = new Store(api, { demo, config });
 const root = document.getElementById('app');
+const workspace = mountWorkspace({preferences:store.preferences,store,onChange:() => render(),currentHash:() => location.hash || '#/'});
+for (const button of document.querySelectorAll('[data-open-workspace]')) button.addEventListener('click',() => { document.getElementById('more-sheet').close(); workspace.open(state.project); });
 const seriesCache = new Map();
 const panels = new Map();
 let chartPointerActive = false, renderDeferred = false;
@@ -30,7 +34,7 @@ const compareKey = demo ? 'runs.compare.demo' : 'runs.compare';
 function getCompare() { try { const saved = JSON.parse(localStorage.getItem(compareKey)); return Array.isArray(saved) ? saved : []; } catch { return []; } }
 function saved(key, fallback) { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
 const initial = route().parts.length ? new URLSearchParams() : route().params;
-const state = { status: initial.get('status') || '', project: initial.get('project') || '', query: initial.get('q') || '', value: initial.get('value') || 'val', selecting: false, compare: getCompare(), theme: saved('runs.theme','system'), density: saved('runs.density','compact') };
+const state = { status: initial.get('status') || '', project: initial.get('project') || '', query: initial.get('q') || '', value: initial.get('value') || 'project', selecting: false, compare: getCompare(), theme: saved('runs.theme','system'), density: saved('runs.density','compact') };
 function applyPreferences() { if (state.theme === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = state.theme; document.documentElement.dataset.density = state.density; }
 applyPreferences();
 function saveCompare() { try { localStorage.setItem(compareKey, JSON.stringify(state.compare)); } catch { /* optional persistence */ } }
@@ -53,7 +57,7 @@ function setParams(changes, redraw = true) {
   history.replaceState(null, '', `${location.pathname}${location.search}#/${parts.map(encodeURIComponent).join('/')}${params.size ? `?${params}` : ''}`);
   if (redraw) render();
 }
-function saveOverviewParams() { if (!route().parts.length) setParams({status:state.status,project:state.project,q:state.query,value:state.value === 'val' ? null : state.value},false); }
+function saveOverviewParams() { if (!route().parts.length) setParams({status:state.status,project:state.project,q:state.query,value:state.value === 'project' ? null : state.value},false); }
 function requestSeries(run, metric) {
   const key = JSON.stringify([run.project, run.id, metric]);
   if (!seriesCache.has(key)) {
@@ -65,7 +69,7 @@ function requestSeries(run, metric) {
 function chartSeries(entries, params) {
   const hidden = new Set((params.get('hidden') || '').split(',').filter(Boolean).map(Number));
   return entries.filter((item) => !hidden.has(item.slot)).map(({ run, key, slot, entry }) => ({
-    name: run?.name || key, metric: key, unit: params.get('m') === 'primary' ? (run?.config?.runs_meta?.primary_unit || '') : '', slot, superseded:entry.superseded || [],
+    name: run?.name || key, metric: key, unit: run ? metricDefinition(run,key).unit || '' : '', slot, superseded:entry.superseded || [],
     points: params.get('smooth') === '1' && /(^train\/|^loss$)/i.test(key) ? ema(entry.points) : entry.points,
   }));
 }
@@ -82,7 +86,7 @@ function drawRunChart(run, params, allRuns) {
   const root = family[0], forkSteps = family.slice(1).map((item) => runMeta(item).parent?.step).filter(Number.isFinite);
   const forkStep = parentOf(run,allRuns) ? runMeta(run).parent?.step : childrenOf(run,allRuns)[0] ? runMeta(childrenOf(run,allRuns)[0]).parent?.step : null;
   const keys = selected.id === 'loss' ? [...new Set([selected.key, run.logs.some((row) => Number.isFinite(row['train/loss'])) ? 'train/loss' : null].filter(Boolean))] : [selected.key];
-  const entries = useLineage ? family.map((member,slot) => { const key = (metricChoices(member).find((item) => item.id === selected.id) || metricChoices(member)[0]).key; return {run:member,key,slot,entry:requestSeries(member,key)}; }) : keys.map((key, i) => ({ key, slot: i, entry: requestSeries(run, key) }));
+  const entries = useLineage ? family.map((member,slot) => { const key = (metricChoices(member).find((item) => item.id === selected.id) || metricChoices(member)[0]).key; return {run:member,key,slot,entry:requestSeries(member,key)}; }) : keys.map((key, i) => ({ run, key, slot: i, entry: requestSeries(run, key) }));
   const host = document.getElementById('chart-host');
   if (!host) return;
   const notice = document.getElementById('chart-notice');
@@ -241,7 +245,7 @@ root.addEventListener('change', (event) => {
 window.addEventListener('hashchange', () => {
   const current = route();
   if (current.parts[0] === 'compare') { state.selecting = false; loadCompareLink(current.params); }
-  if (!current.parts.length && current.params.size) { state.status = current.params.get('status') || ''; state.project = current.params.get('project') || ''; state.query = current.params.get('q') || ''; state.value = current.params.get('value') || 'val'; }
+  if (!current.parts.length && current.params.size) { state.status = current.params.get('status') || ''; state.project = current.params.get('project') || ''; state.query = current.params.get('q') || ''; state.value = current.params.get('value') || 'project'; }
   render();
   if (current.parts.length) window.scrollTo(0,0);
   if (!current.parts.length) { try { requestAnimationFrame(() => window.scrollTo(0,Number(sessionStorage.getItem('runs.overviewScroll')) || 0)); } catch {} }

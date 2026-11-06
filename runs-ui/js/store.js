@@ -1,3 +1,4 @@
+import { preferenceStore } from './preferences.js';
 import { deriveRun, reconcileLogs, systemVerdict, timestamp } from './derive.js';
 
 const SNAPSHOT_KEY = 'runs.snapshot';
@@ -8,6 +9,7 @@ export const keyFor = (project, id) => JSON.stringify([project, id]);
 
 export class Store {
   constructor(api, { demo = false, config = {} } = {}) {
+    this.preferences = preferenceStore({demo});
     this.api = api; this.demo = demo; this.config = config; this.listeners = new Set();
     this.data = null; this.offline = false; this.loading = true; this.terminal = demo ? {} : read(TERMINAL_KEY, {});
     this.timer = null; this.pending = null;
@@ -86,7 +88,7 @@ export class Store {
         previousTerminal: this.terminal[id] });
       if (derived.terminal && this.terminal[id] !== derived.terminal) { this.terminal[id] = derived.terminal; terminalChanged = true; }
       else if (!derived.terminal && derived.schedulerFresh && derived.schedulerState && this.terminal[id]) { delete this.terminal[id]; terminalChanged = true; }
-      return { ...r, cluster, jobId, derived, system:systemVerdict(r.systemLogs,now,this.config.system,r.logs), history:reconcileLogs(r.logs), schedulerRows:sched?.row || {}, monitoringConfig:this.config, now, key: id };
+      return { ...r, cluster, jobId, derived, system:systemVerdict(r.systemLogs,now,this.config.system,r.logs), history:reconcileLogs(r.logs), schedulerRows:sched?.row || {}, monitoringConfig:this.config, projectSettings:this.preferences.project(r.project,this.config.projects?.[r.project]), now, key: id };
     });
     if (terminalChanged && !this.demo) write(TERMINAL_KEY, this.terminal);
     return runs;

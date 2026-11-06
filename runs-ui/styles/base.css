@@ -239,3 +239,21 @@ body.selecting { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 }
 @media (pointer: coarse) { .ledger-row:active { background: var(--group); } }
 @media (pointer: coarse) { select { font-size: 16px; } }
+.workspace-sheet { width: min(760px,calc(100% - 16px)); max-height: calc(100dvh - 32px); overflow: auto; background: var(--panel); color: var(--ink); border: 1px solid var(--frame); padding: 8px; }
+.workspace-sheet::backdrop { background: color-mix(in srgb,var(--ground) 80%,transparent); }
+.workspace-sheet section { border-top: 1px solid var(--frame); padding-block: 8px; }
+.workspace-note, .metric-unit { font-size: 9px; color: var(--mute); }
+.workspace-sheet h2 { font-size: 10px; letter-spacing: .08em; margin: 4px 0 8px; }
+.workspace-sheet form, .workspace-sheet label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.workspace-sheet label { font-size: 9px; color: var(--mute); }
+.workspace-sheet input:not([type="checkbox"]), .workspace-sheet select { min-height: 40px; max-width: 100%; background: var(--panel); border: 1px solid var(--rule); padding: 4px; }
+.workspace-sheet input[type="checkbox"] { width: 24px; height: 24px; margin: 8px; }
+.workspace-sheet .diff-scroll { overflow: auto; width: 100%; }
+.workspace-sheet .metric-preferences { font-size: 10px; }
+.metric-preferences small { display: block; font-weight: 400; font-size: 9px; color: var(--mute); }
+.metric-preferences input:not([type="checkbox"]) { width: 110px; }
+.saved-views > div { display: flex; gap: 8px; align-items: center; border-bottom: 1px solid var(--rule); }
+.saved-views a { flex: 1; padding: 12px 0; overflow-wrap: anywhere; }
+#project-metrics > button, #save-view > button { min-height: 44px; }
+.more-sheet > button[data-open-workspace] { width: 100%; text-align: left; padding: 12px; }
+@media (min-width: 1024px) { .bottom-nav { grid-template-columns: repeat(6,1fr); } }
