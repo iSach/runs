@@ -60,3 +60,32 @@ view. This deliberately does not merge records from separate jobs into one ID.
 `python -m agent.runs_train_example` is a disposable numerical linear regression
 with actual gradients, validation MSE and atomic checkpoints. It demonstrates
 this API; it is not a substitute for integrating the user's research trainer.
+
+## Scientific previews
+
+Use `run.preview(images={"reference": path1, "prediction": path2, "error": path3},
+field="temperature", step=step, unit="K", limits=[lo, hi],
+error_limits=[-bound, bound], context={"dataset": "v1", "sample": "12", "frame": 40})`.
+Images must already use the supplied shared reference/prediction range and
+signed `prediction − reference` error range. PNG/JPEG/WebP only, at most 5 MiB
+and 16 million pixels per image. A single rendered prediction/composite is
+supported, with omitted scales labelled unknown. Never describe a composite
+rollout PNG as a field error map.
+
+For 2-D finite scalar arrays, `agent.runs_previews.render_fields(directory,
+reference, prediction)` produces a grayscale triptych and the explicit linear
+limits to pass to `run.preview()`. Signed error zero is middle gray. This helper
+does not resize arrays, simulate a trajectory or infer physical units. The
+rendering work is explicit and should be called only at the trainer's existing
+preview cadence.
+
+The producer snapshots immutable image bytes locally and fsyncs a separate
+manifest. Media are limited to 100 MiB and manifest metadata to 4 MiB per
+attempt; failed optional preview recording does not corrupt the scalar journal.
+The uploader stages bytes with POST `/api/upload`, publishes them with
+`/api/bulk_upload_media`, verifies their SHA-256 over the protected file route,
+then logs native `trackio.image` references plus `_runs_preview` metadata with
+a stable event ID. The media checkpoint advances only after the exact remote
+event is verified. Lost responses can be replayed safely. Recovery uses the
+same training uploader command above. Media and scalar acknowledgements are
+independent; all local records remain available after a killed uploader.

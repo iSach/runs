@@ -56,7 +56,7 @@ export class Store {
           // Trackio includes the launch command in configs, which may contain
           // secrets; do not retain it in the browser's offline snapshot.
           delete config._Command;
-          return { project, ...record, config, logs: await this.api.getLogs(project, record.name, record.id), systemLogs:systemById.get(record.id) || [], systemError };
+          return { project, ...record, config, logs: await this.api.getLogs(project, record.name, record.id, true), systemLogs:systemById.get(record.id) || [], systemError };
         }));
       }));
       const snapshotAt = this.demo ? Date.parse('2026-11-02T16:00:00Z') : Date.now();

@@ -21,6 +21,11 @@
  * get_system_logs {project, run?, run_id?} -> [{timestamp, 'gpu/0/utilization': n, ...}]
  * get_system_logs_batch {project, runs: [{run,run_id}], max_points?} ->
  *   [{run,run_id,logs:[{timestamp, ...systemMetrics}]}]; server may sample.
+ * get_settings {} -> {media_dir: absoluteServerPath, ...}.
+ * query_project {project, query} -> {columns: [...], rows: [{...}]}.
+ *   Scientific previews query JSON _runs_preview metadata for an exact run ID,
+ *   ordered by insertion ID, with LIMIT 200. Images use authenticated GET
+ *   /file?path=<media_dir/relative_path>; browser writes remain forbidden.
  *
  * Run IDs matter: names can be duplicated. In live calls pass run_id when
  * available. Configs may include sensitive _Command and other metadata; they
@@ -30,7 +35,7 @@
 const allowed = new Set([
   'get_all_projects', 'get_runs_for_project', 'get_run_configs',
   'get_run_summary', 'get_metrics_for_run', 'get_metric_values',
-  'get_logs', 'get_alerts', 'get_project_summary', 'get_system_logs', 'get_system_logs_batch', 'get_system_metrics_for_run',
+  'get_logs', 'get_alerts', 'get_project_summary', 'get_system_logs', 'get_system_logs_batch', 'get_system_metrics_for_run', 'get_settings', 'query_project',
 ]);
 
 export function createApi({ demo = false, fetchImpl = globalThis.fetch, fixtureUrl = './fixtures/demo.json', apiBase = './api/' } = {}) {
@@ -67,7 +72,11 @@ export function createApi({ demo = false, fetchImpl = globalThis.fetch, fixtureU
     getMetricsForRun: (project, run, run_id) => call('get_metrics_for_run', { project, run, run_id }),
     getMetricValues: (project, run, metric_name, run_id, max_points) =>
       call('get_metric_values', { project, run, metric_name, run_id, max_points }),
-    getLogs: (project, run, run_id) => call('get_logs', { project, run, run_id }),
+    getLogs: (project, run, run_id, scalar_only = false) => call('get_logs', { project, run, run_id, scalar_only }),
+    getSettings: () => call('get_settings'),
+    // Sparse previews can disappear from get_logs' 3000-point sample. Query
+    // only their metadata, bounded to the newest 200 events for this exact ID.
+    getPreviews: (project, run, run_id) => call('query_project', {project, query:`SELECT step, timestamp, metrics FROM metrics WHERE run_id = '${String(run_id).replaceAll("'","''")}' AND json_type(metrics, '$._runs_preview') = 'object' ORDER BY id DESC LIMIT 200`, preview_run_id:demo ? run_id : undefined}),
     getAlerts: (project, run, run_id) => call('get_alerts', { project, run, run_id }),
     getProjectSummary: (project) => call('get_project_summary', { project }),
     getSystemLogs: (project, run, run_id) => call('get_system_logs', { project, run, run_id }),
@@ -86,7 +95,9 @@ function demoCall(data, name, params) {
     case 'get_runs_for_project': return runs;
     case 'get_run_configs': return Object.fromEntries(records.map((r) => [r.id, r.config]));
     case 'get_metrics_for_run': return metricNames;
-    case 'get_logs': return logs;
+    case 'get_logs': return params.scalar_only ? logs.map((row) => Object.fromEntries(Object.entries(row).filter(([key,value]) => ['step','timestamp'].includes(key) || Number.isFinite(value)))) : logs;
+    case 'get_settings': return {media_dir:'/demo/media'};
+    case 'query_project': return {rows:records.filter((r) => r.id === params.preview_run_id).flatMap((r) => r.logs).filter((row) => row._runs_preview).map(({step,timestamp,...metrics}) => ({step,timestamp,metrics:JSON.stringify(metrics)})).reverse().slice(0,200)};
     case 'get_alerts': return [];
     case 'get_system_logs': return record?.systemLogs || [];
     case 'get_system_metrics_for_run': return [...new Set((record?.systemLogs || []).flatMap((row) => Object.keys(row).filter((key) => key !== 'timestamp')))];

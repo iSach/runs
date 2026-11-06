@@ -1,5 +1,6 @@
 import { metricDefinition } from './metrics.js';
 import { mountWorkspace } from './ui/workspace.js';
+import { mountPreviews } from './previews.js';
 import { createApi } from './api.js';
 import { Store } from './store.js';
 import { overview } from './views/overview.js';
@@ -24,6 +25,7 @@ try { const response = await fetch('./runs.config.json'); if (response.ok) confi
 const store = new Store(api, { demo, config });
 const root = document.getElementById('app');
 const workspace = mountWorkspace({preferences:store.preferences,store,onChange:() => render(),currentHash:() => location.hash || '#/'});
+const previews = mountPreviews({root,api,demo,setParams,currentRun:() => { const r = route(); return r.parts[0] === 'run' ? store.models().find((run) => run.project === r.parts[1] && (r.params.has('id') ? run.id === r.params.get('id') : run.name === r.parts[2])) : null; }});
 for (const button of document.querySelectorAll('[data-open-workspace]')) button.addEventListener('click',() => { document.getElementById('more-sheet').close(); workspace.open(state.project); });
 const seriesCache = new Map();
 const panels = new Map();
@@ -163,6 +165,7 @@ function render() {
       }
       for (const panel of root.querySelectorAll('details[data-panel]')) { const key = `${pageKey}:${panel.dataset.panel}`; if (panels.has(key)) panel.open = panels.get(key); }
       drawRunChart(run, r.params, runs);
+      previews.render(run,r.params);
     }
   } else if (r.parts[0] === 'cost') {
     root.innerHTML = costView(runs,store,r.params);

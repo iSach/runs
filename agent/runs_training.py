@@ -20,7 +20,7 @@ class TrainingRun:
     def __init__(self, *, project, name, directory, config, destination,
                  token_file=None, cluster=None, metrics=None, primary_metric=None,
                  total_steps=None, logical_run_id=None, resume=None, code_revision=None,
-                 rank=None, upload=True, max_bytes=100*1024*1024):
+                 rank=None, upload=True, max_bytes=100*1024*1024, uploader_python=None):
         self.process = None
         self.error = None
         self.writer = None
@@ -31,6 +31,7 @@ class TrainingRun:
         self.destination = destination.rstrip('/')
         self.token_file = Path(token_file).expanduser().resolve() if token_file else None
         self.upload = upload and self.token_file is not None
+        self.uploader_python = str(uploader_python or sys.executable)
         if not self.enabled:
             return
         if not PROJECT.fullmatch(project) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}', name):
@@ -94,7 +95,7 @@ class TrainingRun:
             return
         if self.process is None or self.process.poll() is not None:
             try:
-                self.process = subprocess.Popen([sys.executable, '-m', 'agent.runs_training_upload',
+                self.process = subprocess.Popen([self.uploader_python, '-m', 'agent.runs_training_upload',
                     str(self.directory), '--token-file', str(self.token_file),
                     '--parent-pid', str(os.getpid()), '--watch'],
                     cwd=Path(__file__).resolve().parents[1], stdin=subprocess.DEVNULL,
@@ -120,6 +121,19 @@ class TrainingRun:
         if not Path(path).is_file():
             raise ValueError('checkpoint file does not exist')
         return self.log({'_event/ckpt': 1}, step=step)
+
+    def preview(self, *, images, field, step, unit=None, limits=None, error_limits=None, context=None):
+        if not self.enabled or not self.writer:
+            return False
+        try:
+            from agent.runs_previews import record_preview
+            result = record_preview(self.writer, images=images, field=field, step=step,
+                unit=unit, limits=limits, error_limits=error_limits, context=context)
+            self._start_worker()
+            return result
+        except OSError as exc:
+            self._fail('preview recording unavailable: ' + type(exc).__name__)
+            return False
 
     def finish(self, outcome='completed', *, wait_seconds=3):
         if not self.enabled or not self.writer or self.writer.closed:

@@ -7,12 +7,13 @@ import time
 
 from client.replay import verify_url
 from client.upload_journal import upload_once
+from agent.runs_previews import previews_pending, upload_previews
 
 
 def pending(directory):
     path = Path(directory)
     try:
-        return json.loads((path/'upload-checkpoint.json').read_text())['offset'] < (path/'events.jsonl').stat().st_size
+        return json.loads((path/'upload-checkpoint.json').read_text())['offset'] < (path/'events.jsonl').stat().st_size or previews_pending(directory)
     except (OSError, ValueError, KeyError):
         return True
 
@@ -29,6 +30,8 @@ def drain(directory, token_file):
         header = json.loads(file.readline())
     url = verify_url(header['destination'], allow_loopback=True)
     count = upload_once(directory, url, token)
+    # Scalar acknowledgements are independent of optional media delivery.
+    count += upload_previews(directory, url, token)
     return count
 
 

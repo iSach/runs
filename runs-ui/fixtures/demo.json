@@ -23,8 +23,18 @@
             "primary_unit": "%",
             "ckpt_dir": "/synthetic/checkpoints",
             "ckpt_path_template": "/synthetic/checkpoints/step-{step}.pt",
-            "resume_cmd": "train --resume {ckpt} --step {step}"
-          }
+            "resume_cmd": "train --resume {ckpt} --step {step}",
+            "metrics": {
+              "val/loss": {
+                "unit": "1",
+                "direction": "min"
+              }
+            }
+          },
+          "dataset": "synthetic-navier-stokes-v1",
+          "resolution": "64x64",
+          "horizon": 64,
+          "evaluation_protocol": "demo-field-v1"
         },
         "logs": [
           {
@@ -173,7 +183,42 @@
             "val/loss": 0.359166,
             "val/rel_l2": 0.124956,
             "lr": 0.00072,
-            "grad_norm": 0.19438
+            "grad_norm": 0.19438,
+            "_runs_preview": {
+              "id": "demo-0-0",
+              "field": "vorticity",
+              "unit": "s\u207b\u00b9",
+              "limits": [
+                -1.0926174927011536,
+                1.0926174927011536
+              ],
+              "error_limits": [
+                -0.14993318141775466,
+                0.14993318141775466
+              ],
+              "context": {
+                "dataset": "synthetic-navier-stokes-v1",
+                "sample": "demo-0",
+                "frame": 0,
+                "resolution": "64x64",
+                "horizon": 64,
+                "note": "SYNTHETIC DEMO"
+              },
+              "images": {
+                "reference": {
+                  "_type": "trackio.image",
+                  "file_path": "fixtures/previews/run-0-frame-0/reference.png"
+                },
+                "prediction": {
+                  "_type": "trackio.image",
+                  "file_path": "fixtures/previews/run-0-frame-0/prediction.png"
+                },
+                "error": {
+                  "_type": "trackio.image",
+                  "file_path": "fixtures/previews/run-0-frame-0/error.png"
+                }
+              }
+            }
           },
           {
             "step": 16000,
@@ -314,7 +359,42 @@
             "val/loss": 0.146491,
             "val/rel_l2": 0.046602,
             "lr": 0.00042,
-            "grad_norm": 0.14774
+            "grad_norm": 0.14774,
+            "_runs_preview": {
+              "id": "demo-0-1",
+              "field": "vorticity",
+              "unit": "s\u207b\u00b9",
+              "limits": [
+                -1.1222626742821447,
+                1.052923545152684
+              ],
+              "error_limits": [
+                -0.1499825792541154,
+                0.1499825792541154
+              ],
+              "context": {
+                "dataset": "synthetic-navier-stokes-v1",
+                "sample": "demo-0",
+                "frame": 1,
+                "resolution": "64x64",
+                "horizon": 64,
+                "note": "SYNTHETIC DEMO"
+              },
+              "images": {
+                "reference": {
+                  "_type": "trackio.image",
+                  "file_path": "fixtures/previews/run-0-frame-1/reference.png"
+                },
+                "prediction": {
+                  "_type": "trackio.image",
+                  "file_path": "fixtures/previews/run-0-frame-1/prediction.png"
+                },
+                "error": {
+                  "_type": "trackio.image",
+                  "file_path": "fixtures/previews/run-0-frame-1/error.png"
+                }
+              }
+            }
           },
           {
             "step": 30000,
@@ -5014,8 +5094,18 @@
               "run": "training-seed-01",
               "id": "demo-01",
               "step": 30000
+            },
+            "metrics": {
+              "val/loss": {
+                "unit": "1",
+                "direction": "min"
+              }
             }
-          }
+          },
+          "dataset": "synthetic-navier-stokes-v1",
+          "resolution": "64x64",
+          "horizon": 64,
+          "evaluation_protocol": "demo-field-v1"
         },
         "logs": [
           {
@@ -5025,7 +5115,42 @@
             "val/loss": 1.03232,
             "val/rel_l2": 0.37296,
             "lr": 0.001,
-            "grad_norm": 0.342
+            "grad_norm": 0.342,
+            "_runs_preview": {
+              "id": "demo-1-1",
+              "field": "vorticity",
+              "unit": "s\u207b\u00b9",
+              "limits": [
+                -1.2573133026442194,
+                1.1479966442372564
+              ],
+              "error_limits": [
+                -0.29996515850823074,
+                0.29996515850823074
+              ],
+              "context": {
+                "dataset": "synthetic-navier-stokes-v1",
+                "sample": "demo-0",
+                "frame": 1,
+                "resolution": "64x64",
+                "horizon": 64,
+                "note": "SYNTHETIC DEMO"
+              },
+              "images": {
+                "reference": {
+                  "_type": "trackio.image",
+                  "file_path": "fixtures/previews/run-1-frame-1/reference.png"
+                },
+                "prediction": {
+                  "_type": "trackio.image",
+                  "file_path": "fixtures/previews/run-1-frame-1/prediction.png"
+                },
+                "error": {
+                  "_type": "trackio.image",
+                  "file_path": "fixtures/previews/run-1-frame-1/error.png"
+                }
+              }
+            }
           },
           {
             "step": 32000,
@@ -8878,7 +9003,7 @@
           "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/force_mae",
-            "primary_unit": "meV/Å"
+            "primary_unit": "meV/\u00c5"
           }
         },
         "logs": [
@@ -11200,7 +11325,7 @@
           "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/force_mae",
-            "primary_unit": "meV/Å"
+            "primary_unit": "meV/\u00c5"
           }
         },
         "logs": [
@@ -11585,7 +11710,7 @@
           "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/force_mae",
-            "primary_unit": "meV/Å"
+            "primary_unit": "meV/\u00c5"
           }
         },
         "logs": [
@@ -11970,7 +12095,7 @@
           "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/force_mae",
-            "primary_unit": "meV/Å"
+            "primary_unit": "meV/\u00c5"
           }
         },
         "logs": [],
@@ -11994,7 +12119,7 @@
           "runs_meta": {
             "total_steps": 100000,
             "primary_metric": "val/force_mae",
-            "primary_unit": "meV/Å"
+            "primary_unit": "meV/\u00c5"
           }
         },
         "logs": [

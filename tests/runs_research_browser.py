@@ -46,6 +46,16 @@ def main():
                 sheet.get_by_role('link',name='My validation view').click()
                 page.wait_for_function("() => document.getElementById('search').value === 'training-seed-01'")
                 assert page.locator('.run-link').count() == 1
+                page.goto(f'http://127.0.0.1:{server.server_port}/?demo=1#/run/fno-navier-stokes/training-seed-01?id=demo-01',wait_until='networkidle')
+                assert not page.locator('.preview-image').count()
+                page.get_by_text('SCIENTIFIC PREVIEWS',exact=True).click()
+                page.locator('.preview-image').first.wait_for()
+                assert page.locator('.preview-image').count() == 3
+                page.locator('.preview-image').first.click()
+                page.get_by_label('Close scientific preview').wait_for()
+                page.get_by_label('Close scientific preview').click()
+                page.locator('#preview-frame').select_option(index=1)
+                assert 'previewFrame=' in page.url
                 assert not errors, errors
                 page.close()
             browser.close()
