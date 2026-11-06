@@ -2,10 +2,11 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import MagicMock, patch
 
 import httpx
 
-from agent.runs_observer_service import ObserverStore
+from agent.runs_observer_service import ObserverStore, PendingCapacityError, main
 
 
 class ObserverServiceTest(unittest.TestCase):
@@ -69,6 +70,19 @@ class ObserverServiceTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,'storage limit'):
             self.store.enqueue({'agent/observed_unix':100},max_pending_bytes=1)
         self.assertEqual(self.store.db.execute('SELECT COUNT(*) FROM pending').fetchone()[0],0)
+
+    def test_full_queue_still_uploads_so_it_can_recover(self):
+        token = Path(self.temp.name) / 'token'
+        token.write_text('test-token')
+        token.chmod(0o600)
+        store = MagicMock()
+        store.get.side_effect = lambda key, default=None: default
+        store.enqueue.side_effect = PendingCapacityError('capacity')
+        store.flush.return_value = 1
+        with patch('agent.runs_observer_service.ObserverStore',return_value=store), patch('agent.runs_observer_service.observe',return_value={'agent/observed_unix':100}), patch('agent.runs_observer_service.httpx.Client'):
+            result = main(['--cluster','alan','--server','https://test.invalid','--token-file',str(token),'--state-dir',str(Path(self.temp.name)/'full-queue')])
+        self.assertEqual(result,1)
+        store.flush.assert_called_once()
 
 
 if __name__ == '__main__':

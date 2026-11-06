@@ -21,6 +21,10 @@ except ImportError:
 TERMINAL = {STATES[name] for name in ('COMPLETED', 'FAILED', 'TIMEOUT', 'OUT_OF_MEMORY', 'CANCELLED', 'NODE_FAIL', 'PREEMPTED')}
 
 
+class PendingCapacityError(RuntimeError):
+    pass
+
+
 class ObserverStore:
     def __init__(self, directory, *, server, cluster, user):
         directory = Path(directory)
@@ -74,7 +78,7 @@ class ObserverStore:
         size = self.db.execute('SELECT COALESCE(SUM(length(metrics)),0) FROM pending').fetchone()[0]
         if size + len(data.encode()) > max_pending_bytes:
             self.db.commit()  # Retain authoritative job facts even at capacity.
-            raise RuntimeError('observer pending storage limit reached')
+            raise PendingCapacityError('observer pending storage limit reached')
         identifier = uuid.uuid4().hex
         self.db.execute('INSERT INTO pending VALUES (?,?,?)', (identifier,now,data))
         self.db.commit()  # Durable local record precedes every network request.
@@ -158,7 +162,13 @@ def main(argv=None):
             now = time.time()
             if now >= store.get('next_observation', 0):
                 row = observe(args.user, now=now)
-                store.enqueue(row)
+                try:
+                    store.enqueue(row)
+                except PendingCapacityError:
+                    # Capacity must not prevent replay of the existing queue.
+                    store.set('last_collection_error','pending storage limit')
+                    print('Observer snapshot deferred: pending storage limit')
+                    failed = True
                 failures = store.get('observation_failures',0)+1 if row.get('agent/error') else 0
                 store.set('observation_failures', failures)
                 store.set('last_observation',now)
