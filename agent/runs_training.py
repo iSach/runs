@@ -1,0 +1,148 @@
+"""Local-first training integration. No Trackio init or network in the producer.
+
+Import TrainingRun from a checkout containing agent/ and client/. See
+docs/runs-ui/TRAINING.md for recovery and Slurm examples.
+"""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import warnings
+
+from client.journal import ScalarJournal
+
+PROJECT = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$')
+
+
+class TrainingRun:
+    def __init__(self, *, project, name, directory, config, destination,
+                 token_file=None, cluster=None, metrics=None, primary_metric=None,
+                 total_steps=None, logical_run_id=None, resume=None, code_revision=None,
+                 rank=None, upload=True, max_bytes=100*1024*1024):
+        self.process = None
+        self.error = None
+        self.writer = None
+        self.last_step = 0
+        self.enabled = (int(os.environ.get('RANK', os.environ.get('SLURM_PROCID', '0')))
+                        if rank is None else rank) == 0
+        self.directory = Path(directory).expanduser().resolve()
+        self.destination = destination.rstrip('/')
+        self.token_file = Path(token_file).expanduser().resolve() if token_file else None
+        self.upload = upload and self.token_file is not None
+        if not self.enabled:
+            return
+        if not PROJECT.fullmatch(project) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}', name):
+            raise ValueError('project and name must use letters, numbers, dots, underscores or hyphens')
+        selected = json.loads(json.dumps(config, allow_nan=False))
+        if not isinstance(selected, dict) or 'trackio_monitor' in selected:
+            raise ValueError('config must be a mapping without the reserved trackio_monitor key')
+        meta = dict(selected.get('runs_meta', {}))
+        meta.update({'metrics': metrics or meta.get('metrics', {}), 'adapter_version': 1})
+        if primary_metric:
+            meta['primary_metric'] = primary_metric
+        if total_steps is not None:
+            meta['total_steps'] = total_steps
+        if code_revision:
+            selected['code_revision'] = code_revision
+        if resume:
+            # A new attempt is immutable; link it explicitly to the previous
+            # attempt instead of mutating that attempt's Slurm/config identity.
+            if not all(key in resume for key in ('project', 'run', 'id', 'step', 'logical_run_id')):
+                raise ValueError('resume requires project, run, id, step and logical_run_id')
+            if not isinstance(resume['step'], int) or resume['step'] < 0:
+                raise ValueError('resume step must be a non-negative integer')
+            meta['parent'] = {key: resume[key] for key in ('project', 'run', 'id', 'step')}
+            logical_run_id = resume['logical_run_id']
+            self.last_step = resume['step']
+        selected['runs_meta'] = meta
+        job = os.environ.get('SLURM_JOB_ID')
+        if job:
+            if not cluster:
+                raise ValueError('cluster is required inside a Slurm job')
+            selected['runs_slurm'] = {'cluster': cluster, 'job_id': job,
+                'partition': os.environ.get('SLURM_JOB_PARTITION'),
+                'node': os.environ.get('SLURMD_NODENAME'),
+                'array_job_id': os.environ.get('SLURM_ARRAY_JOB_ID'),
+                'array_task_id': os.environ.get('SLURM_ARRAY_TASK_ID')}
+        try:
+            self.writer = ScalarJournal(self.directory, project=project, name=name,
+                config=selected, destination=self.destination, logical_run_id=logical_run_id,
+                rank=0, max_bytes=max_bytes)
+            event = {'_event/attempt': 1, '_attempt/resume_step': self.last_step}
+            if job and job.isdigit():
+                event['_attempt/job_id'] = int(job)
+            self.log(event, step=self.last_step)
+            self._start_worker()
+        except OSError as exc:
+            self._fail('local recording unavailable: ' + type(exc).__name__)
+
+    @property
+    def identity(self):
+        if not self.writer:
+            return None
+        return {'logical_run_id': self.writer.logical_run_id, 'id': self.writer.attempt_id}
+
+    def _fail(self, message):
+        if self.error is None:
+            self.error = message
+            warnings.warn('Runs: ' + message + '; training continues. Retain the journal.', RuntimeWarning)
+
+    def _start_worker(self):
+        if not self.upload or not self.writer or self.writer.closed:
+            return
+        if self.process is None or self.process.poll() is not None:
+            try:
+                self.process = subprocess.Popen([sys.executable, '-m', 'agent.runs_training_upload',
+                    str(self.directory), '--token-file', str(self.token_file),
+                    '--parent-pid', str(os.getpid()), '--watch'],
+                    cwd=Path(__file__).resolve().parents[1], stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError as exc:
+                self._fail('uploader unavailable: ' + type(exc).__name__)
+
+    def log(self, metrics, *, step):
+        if not self.enabled or not self.writer:
+            return False
+        result = self.writer.log(metrics, step=step)
+        if not result:
+            self._fail(self.writer.error or 'local append failed')
+        else:
+            self.last_step = step
+        self._start_worker()
+        return result
+
+    def checkpoint(self, path, *, step):
+        """Call only after the trainer has atomically saved a checkpoint."""
+        if not self.enabled:
+            return False
+        if not Path(path).is_file():
+            raise ValueError('checkpoint file does not exist')
+        return self.log({'_event/ckpt': 1}, step=step)
+
+    def finish(self, outcome='completed', *, wait_seconds=3):
+        if not self.enabled or not self.writer or self.writer.closed:
+            return
+        # Start before closing, in case a previous uploader exited unexpectedly.
+        self._start_worker()
+        if not self.writer.finish(outcome):
+            self._fail(self.writer.error or 'outcome append failed')
+        if self.process:
+            try:
+                self.process.wait(timeout=max(0, min(5, wait_seconds)))
+            except subprocess.TimeoutExpired:
+                self.process.terminate()
+                try:
+                    self.process.wait(timeout=.5)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+            # Upload failure is recoverable and never changes the trainer exit.
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, value, traceback):
+        self.finish('interrupted' if kind and issubclass(kind, (KeyboardInterrupt, SystemExit))
+                    else 'failed' if kind else 'completed')
+        return False
