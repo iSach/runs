@@ -28,13 +28,18 @@
               "val/loss": {
                 "unit": "1",
                 "direction": "min"
+              },
+              "val/rel_l2": {
+                "unit": "%",
+                "direction": "min"
               }
             }
           },
           "dataset": "synthetic-navier-stokes-v1",
           "resolution": "64x64",
           "horizon": 64,
-          "evaluation_protocol": "demo-field-v1"
+          "evaluation_protocol": "demo-field-v1",
+          "dataset_version": "synthetic-v1"
         },
         "logs": [
           {
@@ -5099,13 +5104,18 @@
               "val/loss": {
                 "unit": "1",
                 "direction": "min"
+              },
+              "val/rel_l2": {
+                "unit": "%",
+                "direction": "min"
               }
             }
           },
           "dataset": "synthetic-navier-stokes-v1",
           "resolution": "64x64",
           "horizon": 64,
-          "evaluation_protocol": "demo-field-v1"
+          "evaluation_protocol": "demo-field-v1",
+          "dataset_version": "synthetic-v1"
         },
         "logs": [
           {

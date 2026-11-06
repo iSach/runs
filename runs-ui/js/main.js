@@ -1,3 +1,4 @@
+import { baselineRun, baselineTable } from './baseline.js';
 import { metricDefinition } from './metrics.js';
 import { mountWorkspace } from './ui/workspace.js';
 import { mountPreviews } from './previews.js';
@@ -5,7 +6,7 @@ import { createApi } from './api.js';
 import { Store } from './store.js';
 import { overview } from './views/overview.js';
 import { runView, metricChoices, selectedRunMetric } from './views/run.js';
-import { compareView, compareMetric } from './views/compare.js';
+import { compareView, compareMetric, activeCompareMetric } from './views/compare.js';
 import { fleetView } from './views/fleet.js';
 import { queueView } from './views/queue.js';
 import { costView } from './views/cost.js';
@@ -71,7 +72,7 @@ function requestSeries(run, metric) {
 function chartSeries(entries, params) {
   const hidden = new Set((params.get('hidden') || '').split(',').filter(Boolean).map(Number));
   return entries.filter((item) => !hidden.has(item.slot)).map(({ run, key, slot, entry }) => ({
-    name: run?.name || key, metric: key, unit: run ? metricDefinition(run,key).unit || '' : '', slot, superseded:entry.superseded || [],
+    name: run?.name || key, metric: key, unit: run ? metricDefinition(run,key).unit || '' : '', direction:run ? metricDefinition(run,key).direction : null, slot, superseded:entry.superseded || [],
     points: params.get('smooth') === '1' && /(^train\/|^loss$)/i.test(key) ? ema(entry.points) : entry.points,
   }));
 }
@@ -107,15 +108,19 @@ function drawRunChart(run, params, allRuns) {
   mountChart(host, { series, selectedStep: chosen === null ? null : Number(chosen), scale: params.get('y') || 'auto', range: Number(params.get('range') || 1), showSuperseded, checkpointSteps:checkpoints(run.logs).points.map((p) => p.step), resumedSteps:(run.history?.attempts || []).map((a) => a.resumeStep).filter(Number.isFinite), forkStep:useLineage ? forkStep : null, onSelect: (step) => setParams({step}, false) });
 }
 function drawCompareChart(runs, params) {
-  const selected = params.get('m') || 'loss';
+  const selected = activeCompareMetric(runs,params);
   const entries = runs.map((run) => ({ run, key: compareMetric(run, selected), slot: state.compare.find((p) => p.key === run.key)?.slot ?? 0 })).map((item) => ({...item, entry:requestSeries(item.run,item.key)}));
   const host = document.getElementById('chart-host');
   if (!host) return;
   const notice = document.getElementById('chart-notice');
   if (notice) notice.textContent = entries.some((x) => x.entry.error) ? 'Full history unavailable · showing cached samples' : entries.some((x) => x.entry.loading) ? 'Loading full history…' : '';
+  const units = new Set(entries.map((item) => metricDefinition(item.run,item.key).unit));
+  if (notice && !entries.some((x) => x.entry.error || x.entry.loading) && (units.has(null) || units.size > 1)) notice.textContent = 'Raw overlay · units unknown or different. Check the baseline assessment below.';
   const chosen = params.get('step');
   showSeriesSettings(entries, params);
-  mountChart(host, { series: chartSeries(entries, params), selectedStep: chosen === null ? null : Number(chosen), scale:params.get('y') || 'auto', range:Number(params.get('range') || 1), onSelect:(step) => setParams({step},false) });
+  mountChart(host, { series: chartSeries(entries, params), selectedStep: chosen === null ? null : Number(chosen), scale:params.get('y') || 'auto', range:Number(params.get('range') || 1), onSelect:(step) => { setParams({step},false); updateBaseline(route().params); } });
+  function updateBaseline(currentParams) { const table = document.getElementById('baseline-host'); if (table) table.innerHTML = baselineTable(entries,baselineRun(runs,currentParams.get('baseline'),state.compare),currentParams,state.compare); }
+  updateBaseline(params);
 }
 function desktopLayout(runs) {
   const content = root.innerHTML;
@@ -142,7 +147,7 @@ function render() {
   if (['fleet','queue','cost'].includes(currentPage)) more.setAttribute('aria-current','page'); else more.removeAttribute('aria-current');
   const focused = document.activeElement?.id === 'search', position = focused ? document.activeElement.selectionStart : null;
   const chartFocused = document.activeElement?.classList?.contains('chart-plot');
-  const focusedControl = ['run-metric','chart-range','chart-scale'].includes(document.activeElement?.id) ? document.activeElement.id : null;
+  const focusedControl = ['run-metric','compare-metric','baseline-run','chart-range','chart-scale'].includes(document.activeElement?.id) ? document.activeElement.id : null;
   if (store.loading) root.innerHTML = '<div class="loading">SYNCING EXPERIMENTS…</div>';
   else if (!store.data) root.innerHTML = '<div class="empty">Unable to load data. <button data-action="retry">RETRY</button></div>';
   else if (!r.parts.length) {
@@ -179,6 +184,8 @@ function render() {
   } else if (r.parts[0] === 'compare') {
     const selectedRuns = state.compare.map((pick) => runs.find((run) => run.key === pick.key)).filter(Boolean);
     if (!r.params.has('runs')) setParams({runs:compareLink()},false);
+    const baseline = baselineRun(selectedRuns,r.params.get('baseline'),state.compare);
+    if (baseline && r.params.get('baseline') !== baseline.key) { r.params.set('baseline',baseline.key); setParams({baseline:baseline.key},false); }
     root.innerHTML = compareView(selectedRuns, r.params, state.compare);
     addOfflineBanner();
     desktopLayout(runs);
@@ -239,6 +246,8 @@ document.getElementById('more-close').addEventListener('click', () => moreSheet.
 moreSheet.addEventListener('click', (event) => { if (event.target.closest('a') || event.target === moreSheet) moreSheet.close(); });
 matchMedia('(min-width: 1024px)').addEventListener('change', () => { if (moreSheet.open) moreSheet.close(); render(); });
 root.addEventListener('change', (event) => {
+  if (event.target.id === 'baseline-run') setParams({baseline:event.target.value});
+  if (event.target.id === 'compare-metric') setParams({m:event.target.value});
   if (event.target.id === 'run-metric') setParams({m:event.target.value});
   if (event.target.id === 'project') { state.project = event.target.value; saveOverviewParams(); render(); }
   if (event.target.id === 'value') { state.value = event.target.value; saveOverviewParams(); render(); }

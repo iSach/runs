@@ -116,16 +116,17 @@ export function mountChart(host, { series = [], selectedStep = null, onSelect = 
     const selectionMarkers = selected == null ? '' : visible.map((s) => { const idx = nearestIndex(s.points, selected); const p = s.points[idx]; return p && selected >= s.points[0].step && selected <= s.points.at(-1).step && (!log || p.value > 0) ? htmlMarker(s.slot, x(p.step), y(p.value)) : ''; }).join('');
     svg.innerHTML = hatch + ghostBand + grid + ghostPaths + paths + forkLine + selection;
     markers.innerHTML = endMarkers + selectionMarkers + checkpointMarkers + (forkLine ? `<span class="fork-label" style="left:${x(forkStep)/10}%">FORK @${e(formatStep(forkStep))}</span>` : '');
-    const comparable = clean.length > 1 && clean.every((s) => s.metric === clean[0].metric && (s.unit || '') === (clean[0].unit || '')) && !/^(lr|learning.rate)$/i.test(clean[0].metric || '');
+    const comparable = clean.length > 1 && clean[0].unit && clean.every((s) => s.metric === clean[0].metric && s.unit === clean[0].unit) && !/^(lr|learning.rate)$/i.test(clean[0].metric || '');
     const candidateValues = comparable ? clean.map((s) => { const idx = selected == null ? s.points.length - 1 : nearestIndex(s.points, selected); return selected != null && s.points.length && (selected > s.points.at(-1).step || selected < s.points[0].step) ? null : s.points[idx]?.value; }).filter(Number.isFinite) : [];
-    const minimum = candidateValues.length > 1 ? Math.min(...candidateValues) : null;
+    const maximum = clean.every((s) => s.direction === 'max');
+    const minimum = candidateValues.length > 1 ? (maximum ? Math.max(...candidateValues) : Math.min(...candidateValues)) : null;
     const rows = clean.map((s) => {
       const idx = selected == null ? s.points.length - 1 : nearestIndex(s.points, selected);
       const point = s.points[idx];
       const beyond = selected != null && s.points.length && (selected > s.points.at(-1).step || selected < s.points[0].step);
-      const label = beyond ? (selected > s.points.at(-1).step ? `ends ${formatStep(s.points.at(-1).step)}` : `starts ${formatStep(s.points[0].step)}`) : point && selected != null && point.step !== selected ? `@${formatStep(point.step)}` : '';
+      const label = beyond ? (selected > s.points.at(-1).step ? `ends ${formatStep(s.points.at(-1).step)}` : `starts ${formatStep(s.points[0].step)}`) : point && ((selected != null && point.step !== selected) || (selected == null && point.step !== maxStep)) ? `@${formatStep(point.step)}` : '';
       const old = showSuperseded && selected !== null ? (s.superseded || []).filter((p) => p.step === selected).map((p) => `<small class="superseded-inline" title="attempt ${Number(p.attemptIndex) + 1} · superseded"> · was ${formatValue(p.value)}</small>`).join('') : '';
-      return `<div class="chart-value"><svg viewBox="0 0 30 12" aria-hidden="true"><path d="M0 6H30" class="chart-line ls-${s.slot}"/>${seriesMarker(s.slot,15,6,6)}</svg><span>${e(s.name)} <small>${e(label)}</small></span><strong>${beyond ? '—' : formatValue(point?.value)}${old}${!beyond && minimum !== null && point?.value === minimum ? ' <span class="chip chip-inv">MIN</span>' : ''}</strong></div>`;
+      return `<div class="chart-value"><svg viewBox="0 0 30 12" aria-hidden="true"><path d="M0 6H30" class="chart-line ls-${s.slot}"/>${seriesMarker(s.slot,15,6,6)}</svg><span>${e(s.name)} <small>${e(label)}</small></span><strong>${beyond ? '—' : formatValue(point?.value)}${old}${!beyond && minimum !== null && point?.value === minimum ? ` <span class="chip chip-inv" title="${maximum ? 'Highest' : 'Lowest'} displayed value">${maximum ? 'MAX' : 'MIN'}</span>` : ''}</strong></div>`;
     }).join('');
     readout.innerHTML = `<div class="readout-head">${!all.length ? 'NO STEPS YET' : selected == null ? `LATEST · STEP ${formatStep(maxStep)}` : `<span><span class="chip chip-sel">STEP ${formatStep(selected)}</span>${pin !== null && hover === null ? ' · PINNED' : ''}</span>`} <button data-clear type="button" ${selected == null ? 'disabled' : ''}>CLEAR ×</button></div>${showSuperseded ? `<div class="superseded-note">${ghostStart === null ? '' : `RESUMED @${formatStep(ghostStart)} · earlier values shaded`}</div>` : ''}${rows}`;
     const index = pin === null ? densest.length-1 : nearestIndex(densest,pin);

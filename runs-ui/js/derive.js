@@ -22,7 +22,7 @@ export function deriveRun({ jobId = null, scheduler = null, previousTerminal = n
   const syncLost = (thresholds.syncLostMin ?? 15) * 60000;
   const staleFloor = (thresholds.staleMinFloorMin ?? 15) * 60000;
   const staleFactor = thresholds.staleCadenceFactor ?? 3;
-  const progressLogs = logs.filter((row) => Object.entries(row).some(([key,value]) => key !== 'step' && key !== 'timestamp' && !key.startsWith('_') && !key.startsWith('sys/') && Number.isFinite(value)));
+  const progressLogs = logs.filter((row) => Object.entries(row).some(([key,value]) => key !== 'step' && key !== 'timestamp' && !key.startsWith('_') && !key.startsWith('sys/') && !key.startsWith('monitor/') && Number.isFinite(value)));
   const last = progressLogs.reduce((latest, row) => timestamp(row.timestamp) !== null && (!latest || timestamp(row.timestamp) >= timestamp(latest.timestamp)) ? row : latest, null);
   const lastAt = timestamp(last?.timestamp);
   const cadence = cadenceMs(progressLogs);
@@ -63,6 +63,7 @@ export function reconcileLogs(rows = []) {
     attempts.push(attempt);
   };
   for (const {row,time} of ordered) {
+    if (!Object.entries(row).some(([key,value]) => !['step','timestamp'].includes(key) && !key.startsWith('monitor/') && Number.isFinite(value))) continue;
     const step = Number.isFinite(row.step) ? row.step : null;
     const explicit = Boolean(row['_event/attempt']);
     if (!attempt || explicit || (step !== null && previousStep !== null && step < previousStep)) startAttempt(row, time, explicit);

@@ -56,6 +56,21 @@ def main():
                 page.get_by_label('Close scientific preview').click()
                 page.locator('#preview-frame').select_option(index=1)
                 assert 'previewFrame=' in page.url
+                picks = [{'key':'["fno-navier-stokes","demo-01"]','slot':0},{'key':'["fno-navier-stokes","demo-04"]','slot':1}]
+                page.evaluate('(picks) => localStorage.setItem("runs.compare.demo",JSON.stringify(picks))',picks)
+                page.reload(wait_until='networkidle')
+                page.goto(f'http://127.0.0.1:{server.server_port}/?demo=1#/compare',wait_until='networkidle')
+                page.locator('.baseline-table').wait_for()
+                page.get_by_label('Baseline run').select_option('["fno-navier-stokes","demo-04"]')
+                page.wait_for_function('() => document.querySelector(".baseline-row th").textContent.includes("training-seed-04")')
+                assert 'baseline=' in page.url
+                page.locator('.chart-plot').click(position={'x':100,'y':40})
+                assert 'SELECTED STEP' in page.locator('.baseline-heading').inner_text()
+                before = page.locator('.baseline-table').inner_text()
+                page.get_by_role('button',name='SMOOTH',exact=False).click()
+                assert page.locator('.baseline-table').inner_text() == before
+                page.reload(wait_until='networkidle')
+                assert page.get_by_label('Baseline run').input_value() == '["fno-navier-stokes","demo-04"]'
                 assert not errors, errors
                 page.close()
             browser.close()

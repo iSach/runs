@@ -34,3 +34,13 @@ test('an attempt event or system sample alone does not count as training progres
   assert.equal(result.progressFresh,false);
   assert.equal(result.state,'stale');
 });
+
+
+test('delivery bookkeeping and delayed media rows cannot manufacture progress or attempts', () => {
+  const logs = [{step:10,timestamp:'2026-11-02T12:00:00Z',loss:.1},
+    {step:1,timestamp:'2026-11-02T12:01:00Z'},
+    {step:0,timestamp:'2026-11-02T12:02:00Z','monitor/produced_unix':1}];
+  const history = reconcileLogs(logs);
+  assert.equal(history.attempts.length,1);
+  assert.equal(history.attempts[0].lastStep,10);
+});
