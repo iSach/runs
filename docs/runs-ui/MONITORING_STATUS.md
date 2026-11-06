@@ -28,6 +28,8 @@ The observer reads requested GPU totals and start times from Slurm accounting wh
 
 The queue includes fresh scheduler jobs even when no experiment has registered, labelling them by job ID. Running jobs may show a `TIMEOUT RISK` warning when the projected shortfall exceeds 15 minutes; the scheduler state remains unchanged. The rate uses the latest sampled metric-receipt times for the current inferred attempt, and is not an authoritative runtime estimate. The Gantt leaves unavailable start times and requested GPU counts blank rather than guessing. Slurm requeues can retain the same job ID, and no reliable `requeue_of` source has yet been established; that field is not fabricated. Actual disposable-job timeout and cancellation acceptance tests remain open.
 
+Alan follow-up, 2026-11-06: a durable observer is now installed on a one-minute user schedule. A disposable job was observed RUNNING and COMPLETED by automatic ticks. Local tests verify queue retention and replay after a lost acknowledgement; the old native-SDK path is not used by this scheduled publisher. See [deployment and limitations](ALAN_MONITORING.md).
+
 ## M12: costs and allocation
 
 The observer reads allocated GPU counts and end times from Slurm accounting. Run, fleet and project totals use elapsed seconds multiplied by allocated GPUs; requested GPUs are an explicitly marked estimate when allocation is missing. Project and fleet totals deduplicate observed job IDs. Jobs crossing the seven-day boundary are excluded and marked partial rather than assigned a fabricated fraction. Shared jobs can appear in multiple projects, and requeues retaining the same ID cannot be split reliably.

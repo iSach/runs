@@ -24,7 +24,11 @@ The frontend chooses duplicate cluster records by producer observation time, so 
 
 ## Verification
 
-Local tests cover offline retention, a lost acknowledgement, idempotent replay against Trackio 0.44.0, configuration/destination isolation, retained terminal history and requeue overrides. Installation and consecutive automatic-tick verification are recorded after deployment.
+Local tests cover offline retention, a lost acknowledgement, idempotent replay against Trackio 0.44.0, configuration/destination isolation, retained terminal history and requeue overrides.
+
+On 2026-11-06 the installer deployed release `a50ee25341700f3b` to Alan and added exactly one managed cron line; there were no unrelated scheduled entries. The initial tick succeeded. Without further manual publication, scheduled ticks observed disposable CPU job `39174` as RUNNING and then COMPLETED, 60.60 seconds apart. Slurm reported exit `0:0` after 90 seconds. The local queue was empty after delivery, and the real staging backend displayed the job and chart with `DONE · step 44` in the isolated authenticated browser probe. Older first-run job `38144` also appeared DONE in a fresh browser context.
+
+This verifies scheduled collection on the current login host and the existing HTTPS route. It does not establish scheduler availability during a login-host outage, capture of every brief state between ticks, or survival of host/storage loss. No recurring monitor was installed on another cluster, and the public passkey session remains an owner-side check.
 
 ## Rollback
 
