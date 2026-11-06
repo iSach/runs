@@ -38,7 +38,7 @@ stores the existing route and all filter, chart and comparison parameters.
 COPY LINK shares those parameters; metric defaults are not synced between
 devices. Storage failures are reported instead of claiming a successful save.
 
-Validation: 32 JavaScript tests; phone/desktop browser persistence, project
+Validation: phone/desktop browser persistence, project
 pins/defaults, route restoration. Python adapter tests cover global rank,
 resume identity, disk exhaustion, exceptions and replay after response loss.
 
@@ -71,6 +71,10 @@ numeric MIN/MAX chip identifies the lowest/highest displayed value; per-series
 step labels identify different endpoints. The baseline table is the scientific
 comparison at a shared step.
 
+When recorded, evaluation subset, split, timestep and normalization must match
+as well. Pinned steps remain selected when changing the baseline or opening
+the views dialog, so saving a view captures the inspected step.
+
 Delayed media and upload bookkeeping do not count as progress or manufacture
 new attempts. Read-only metadata is loaded separately from scalar histories.
 
@@ -101,3 +105,12 @@ dependency coupling; moving network imports into the uploader fixed it and a
 regression test now covers it. This is integration evidence; the full NeuralMPM
 GPU/data pipeline still needs its normal bounded memory/throughput preflight
 before research training. No full research job was submitted.
+
+Final validation includes 39 JavaScript and 19 Python tests, phone/desktop
+workflow and monitoring checks, 13 core conformance screenshots plus four
+settings/preview captures. Both themes, both widths and greyscale were checked.
+The authenticated live proxy showed the Alan run as DONE at step 45 and loaded
+all three protected images. Public access and browser-write rejection checks
+passed. The updated `LEDGER_CONFORMANCE.md` records geometry and the remaining
+real-iPhone checks. The field renderer also covers unsigned-array residuals so
+negative prediction-minus-reference errors cannot wrap to positive values.

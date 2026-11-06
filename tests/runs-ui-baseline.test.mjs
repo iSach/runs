@@ -24,6 +24,8 @@ test('scientific mismatches and missing context suppress quantitative deltas', (
   delete b.config.dataset_version;
   assert.match(comparisonIssues(a,b,'rmse','rmse').join(),/Context unverified: dataset version/);
   assert.match(comparisonIssues(a,b,'rmse','other').join(),/Metric keys differ/);
+  a.config.eval_max_sims = 10; b.config.eval_max_sims = 5;
+  assert.match(comparisonIssues(a,b,'rmse','rmse').join(),/evaluation subset differs/);
   assert.equal(compareMetric(a,'metric:absent'),'absent');
 });
 test('zero baseline has no percentage and maximum goals reverse the assessment', () => {

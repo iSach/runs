@@ -52,6 +52,50 @@ The desktop ledger is 400px wide with independent scrolling, a visible current-r
 
 The phone measurement includes the demo's timeout warning. Both themes and all three requested screens were regenerated at 390px and 1440px, plus a greyscale overview. The automated tests cover sample stepping, preserved sidebar position, active-row semantics, four-run selection, lineage and expanded chart interaction, and API routing. These remain headless Chromium/fallback-font checks. No raw hex was found outside the token file, and licensed font files remain untracked.
 
+## Research workflow, 2026-11-06
+
+Project defaults and up to four pinned metrics are managed in VIEWS & METRICS
+(MORE on phone). Recorded run units/goals take precedence. Saved views preserve
+existing URL controls and baseline identity; storage is local to each browser,
+with explicit copy links. The default compact rows, series slots/dashes/markers,
+single tokens file and existing component classes remain in place. New controls
+use 40px targets and save actions 44px; checkbox labels have a 40px target.
+Checkboxes are square, use selection tokens and a written checkmark; text
+inputs use 16px on coarse pointers to avoid triggering phone focus zoom.
+
+Scientific previews are collapsed below the chart. They load only on opening,
+with step/field selection, labelled reference/prediction/signed error, explicit
+scales and units, and a larger image dialog. Images remain behind authentication;
+external URLs, traversal paths, SVG and HTML are refused. The baseline ledger
+compares raw values at one exact observed step, keeps smoothing independent,
+and shows missing data, unit differences and unverified evaluation context in
+text. Its table scrolls within its panel on phones, without page overflow.
+Full-history indices are cached so a drag does not rebuild them for each sample.
+The compare list labels its overview-derived best values as sampled.
+
+Latest Chromium measurements with the fallback font:
+
+| Viewport | First row top | Shortest visible name | Run plot top | Plot movement on tap | Plot width | Sidebar width |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 390 × 844 | 225.69 px | 16 characters | 306.78 px | 0 px | 314 px | — |
+| 1440 × 900 | 313 px | 16 characters | 368.78 px | 0 px | 956 px | 400 px |
+
+The plot is higher because the default now follows the project's recorded
+primary metric. Overview, run detail and comparison were captured at 390/1440
+in light/dark themes, plus greyscale overview. Four additional captures show
+the settings dialog and expanded previews on phone/light and desktop/dark.
+All remain in `docs/runs-ui/conformance/`. Raw hex search outside tokens and
+the tracked licensed-font check returned no matches; `fonts/` is gitignored.
+
+Validation: 39 JavaScript tests, 19 Python tests, browser UX/monitoring/research
+flows, actual Trackio offline/scalar/media replay, and authenticated live
+staging read/preview checks. Public anonymous and incorrect-credential checks
+still deny access, and browser writes remain blocked. The UI displayed Alan
+validation job 39194 as DONE at step 45 and loaded all three protected images.
+NeuralMPM separately passed 132 CPU tests and syntax checks for 76 shell scripts.
+See [RESEARCH_WORKFLOW.md](RESEARCH_WORKFLOW.md) for the integration and remaining
+GPU/data preflight; these checks do not establish real-iPhone behavior.
+
 ## Device
 
 - Verify Safari's diagonal chart drags and pointer cancellation, long press, and page scroll versus horizontal selection.
@@ -60,3 +104,9 @@ The phone measurement includes the demo's timeout warning. Both themes and all t
 - Check the bottom navigation and MORE sheet against the home indicator in browser and home-screen modes.
 - Check small-label readability outdoors with the licensed Berkeley Mono installed. The recorded measurements use the fallback font and do not establish real-device results.
 - Try the new metric picker, sample-step buttons and Chart Options with one thumb; check that selection remains visible while opening and closing options.
+- Verify VIEWS & METRICS keyboard/scroll behavior, device-storage persistence,
+  native copy permission, and restoring a copied view on another device.
+- Check enlarged preview scrolling, pinch zoom and close/focus restoration in
+  Safari, including portrait/landscape safe areas and a large real rollout PNG.
+- Swipe the baseline table horizontally while the page still scrolls vertically;
+  verify pinned chart values remain visible and the delta assessment is readable.

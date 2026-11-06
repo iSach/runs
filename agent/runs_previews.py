@@ -1,6 +1,7 @@
 """Durable, immutable raster previews using Trackio 0.44's native media API."""
 import fcntl
 import hashlib
+import io
 import json
 import math
 import os
@@ -44,9 +45,12 @@ def record_preview(writer, *, images, field, step, unit=None, limits=None, error
         suffix = path.suffix.lower()
         if suffix not in FORMATS or not 0 < path.stat().st_size <= MAX_IMAGE:
             raise ValueError('preview must be a PNG/JPEG/WebP no larger than 5 MiB')
-        data = path.read_bytes()
+        with path.open('rb') as source:
+            data = source.read(MAX_IMAGE+1)
+        if not 0 < len(data) <= MAX_IMAGE:
+            raise ValueError('preview exceeds the image budget')
         digest = hashlib.sha256(data).hexdigest()
-        with Image.open(path) as image:
+        with Image.open(io.BytesIO(data)) as image:
             if image.format != FORMATS[suffix] or image.width*image.height > 16_000_000:
                 raise ValueError('unsupported raster format or size')
             image.verify()
@@ -189,13 +193,19 @@ def render_fields(directory, reference, prediction):
     """
     import numpy as np
     from PIL import Image
-    reference, prediction = np.asarray(reference), np.asarray(prediction)
+    if np.iscomplexobj(reference) or np.iscomplexobj(prediction):
+        raise ValueError('choose a real scalar component for complex fields')
+    # Unsigned/integer inputs must not wrap when computing signed residuals.
+    reference, prediction = np.asarray(reference,dtype=np.float64), np.asarray(prediction,dtype=np.float64)
     if reference.ndim != 2 or reference.shape != prediction.shape or not all(np.isfinite(a).all() for a in (reference, prediction)):
         raise ValueError('fields must be finite 2-D arrays of the same shape')
     lo, hi = float(min(reference.min(), prediction.min())), float(max(reference.max(), prediction.max()))
     if lo == hi:
         hi = lo+max(abs(lo)*1e-6, 1e-6)
-    error = prediction-reference
+    with np.errstate(over='ignore',invalid='ignore'):
+        error = prediction-reference
+    if not math.isfinite(hi-lo) or not np.isfinite(error).all():
+        raise ValueError('field range is too large for a finite linear scale')
     bound = float(np.abs(error).max()) or 1e-6
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)

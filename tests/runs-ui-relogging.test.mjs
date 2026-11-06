@@ -43,4 +43,7 @@ test('delivery bookkeeping and delayed media rows cannot manufacture progress or
   const history = reconcileLogs(logs);
   assert.equal(history.attempts.length,1);
   assert.equal(history.attempts[0].lastStep,10);
+  const d = deriveRun({logs,now:Date.parse('2026-11-02T12:03:00Z')});
+  assert.equal(d.lastStep,10);
+  assert.equal(d.lastLogAt,Date.parse('2026-11-02T12:00:00Z'));
 });

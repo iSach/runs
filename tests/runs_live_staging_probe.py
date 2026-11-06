@@ -28,6 +28,7 @@ class Auth(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run')
+    parser.add_argument('--previews', action='store_true', help='Also verify the selected run has three protected scientific images')
     args = parser.parse_args()
     auth = ThreadingHTTPServer(('127.0.0.1', 0), Auth)
     threading.Thread(target=auth.serve_forever, daemon=True).start()
@@ -47,9 +48,20 @@ http://127.0.0.1:{port} {{
 {fragment}
     @read_api {{
       method POST
-      path /api/get_*
+      path /api/get_* /api/query_project
     }}
     handle @read_api {{
+      reverse_proxy 127.0.0.1:17860 {{
+        header_up -Cookie
+        header_up -Authorization
+        header_up -X-Trackio-Write-Token
+      }}
+    }}
+    @media {{
+      method GET HEAD
+      path /file
+    }}
+    handle @media {{
       reverse_proxy 127.0.0.1:17860 {{
         header_up -Cookie
         header_up -Authorization
@@ -93,6 +105,15 @@ http://127.0.0.1:{port} {{
                         code = run.get_attribute('aria-label')
                         run.click()
                         page.locator('.chart-plot').wait_for()
+                        if args.previews:
+                            page.get_by_text('SCIENTIFIC PREVIEWS',exact=True).click()
+                            page.locator('.preview-image').first.wait_for()
+                            assert page.locator('.preview-image').count() == 3
+                            page.locator('.preview-image').first.scroll_into_view_if_needed()
+                            page.wait_for_function('() => [...document.querySelectorAll(".preview-image img")].every(img => img.complete && img.naturalWidth > 0)')
+                            page.locator('.preview-image').first.click()
+                            page.get_by_label('Close scientific preview').wait_for()
+                            page.get_by_label('Close scientific preview').click()
                         assert not errors, errors
                         print('PASS: authenticated loopback preview displays staging run and chart:', code)
                     finally:

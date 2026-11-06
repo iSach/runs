@@ -27,6 +27,10 @@ class ScientificPreviewTests(unittest.TestCase):
                 self.assertEqual(image.getpixel((1, 0)), 128)
             with self.assertRaises(ValueError):
                 render_fields(tmp, reference, prediction[:, :1])
+            unsigned = render_fields(tmp, np.array([[255]],dtype='uint8'), np.array([[0]],dtype='uint8'))
+            self.assertEqual(unsigned['error_limits'], [-255.,255.])
+            with Image.open(unsigned['images']['error']) as image:
+                self.assertEqual(image.getpixel((0,0)), 0)
 
     def test_producer_preview_needs_no_network_dependencies(self):
         original = builtins.__import__

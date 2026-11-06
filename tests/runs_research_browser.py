@@ -14,6 +14,12 @@ class Quiet(SimpleHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
+    def do_GET(self):
+        try:
+            super().do_GET()
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # Browsers cancel image transfers when navigating away.
+
 
 def main():
     server = ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(ROOT/'runs-ui')))
@@ -22,7 +28,8 @@ def main():
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(executable_path=str(CHROME),headless=True,args=['--no-sandbox'])
             for width in (390,1440):
-                page = browser.new_page(viewport={'width':width,'height':900},has_touch=width==390,is_mobile=width==390)
+                theme = 'light' if width == 390 else 'dark'
+                page = browser.new_page(viewport={'width':width,'height':900},has_touch=width==390,is_mobile=width==390,color_scheme=theme)
                 errors = []
                 page.on('pageerror',lambda error:errors.append(str(error)))
                 page.goto(f'http://127.0.0.1:{server.server_port}/?demo=1',wait_until='networkidle')
@@ -37,6 +44,7 @@ def main():
                 sheet.locator('[name="defaultMetric"]').select_option('val/loss')
                 sheet.get_by_role('button',name='SAVE METRIC DEFAULTS').click()
                 sheet.get_by_text('Metric defaults saved.',exact=True).wait_for()
+                page.screenshot(path=str(ROOT/f'docs/runs-ui/conformance/research-workspace-{width}-{theme}.png'),full_page=True)
                 sheet.get_by_label('Close views and metrics').click()
                 page.get_by_label('Search runs').fill('other')
                 page.reload(wait_until='networkidle')
@@ -48,9 +56,14 @@ def main():
                 assert page.locator('.run-link').count() == 1
                 page.goto(f'http://127.0.0.1:{server.server_port}/?demo=1#/run/fno-navier-stokes/training-seed-01?id=demo-01',wait_until='networkidle')
                 assert not page.locator('.preview-image').count()
+                assert 'val/loss' in page.locator('.chart-readout').inner_text()
+                assert 'train/loss' in page.locator('.chart-readout').inner_text()
                 page.get_by_text('SCIENTIFIC PREVIEWS',exact=True).click()
                 page.locator('.preview-image').first.wait_for()
                 assert page.locator('.preview-image').count() == 3
+                page.locator('.preview-image').first.scroll_into_view_if_needed()
+                page.wait_for_function('() => [...document.querySelectorAll(".preview-image img")].every(img => img.complete && img.naturalWidth > 0)')
+                page.screenshot(path=str(ROOT/f'docs/runs-ui/conformance/research-previews-{width}-{theme}.png'),full_page=True)
                 page.locator('.preview-image').first.click()
                 page.get_by_label('Close scientific preview').wait_for()
                 page.get_by_label('Close scientific preview').click()
@@ -66,18 +79,28 @@ def main():
                 assert 'baseline=' in page.url
                 page.locator('.chart-plot').click(position={'x':100,'y':40})
                 assert 'SELECTED STEP' in page.locator('.baseline-heading').inner_text()
+                page.get_by_label('Baseline run').dispatch_event('pointerdown',{'pointerType':'touch'})
+                assert 'SELECTED STEP' in page.locator('.baseline-heading').inner_text()
+                if width == 390:
+                    page.get_by_role('button',name='MORE',exact=True).click()
+                page.locator('[data-open-workspace]:visible').click()
+                sheet.locator('input[name="name"]').fill('Pinned baseline')
+                sheet.get_by_role('button',name='SAVE CURRENT VIEW').click()
+                assert page.evaluate('() => JSON.parse(localStorage.getItem("runs.workspace.demo.v1.views")).find(view => view.name === "Pinned baseline").hash.includes("step=")')
+                sheet.get_by_label('Close views and metrics').click()
                 before = page.locator('.baseline-table').inner_text()
                 page.get_by_role('button',name='SMOOTH',exact=False).click()
                 assert page.locator('.baseline-table').inner_text() == before
                 page.reload(wait_until='networkidle')
                 assert page.get_by_label('Baseline run').input_value() == '["fno-navier-stokes","demo-04"]'
+                assert page.evaluate('() => document.documentElement.scrollWidth <= innerWidth'), 'page overflow'
                 assert not errors, errors
                 page.close()
             browser.close()
     finally:
         server.shutdown()
         server.server_close()
-    print('PASS: phone and desktop saved-view persistence, project pins and defaults')
+    print('PASS: phone/desktop views, metrics, lazy previews, baseline URL persistence, raw deltas and no page overflow')
 
 
 if __name__ == '__main__':

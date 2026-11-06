@@ -71,8 +71,8 @@ function requestSeries(run, metric) {
 }
 function chartSeries(entries, params) {
   const hidden = new Set((params.get('hidden') || '').split(',').filter(Boolean).map(Number));
-  return entries.filter((item) => !hidden.has(item.slot)).map(({ run, key, slot, entry }) => ({
-    name: run?.name || key, metric: key, unit: run ? metricDefinition(run,key).unit || '' : '', direction:run ? metricDefinition(run,key).direction : null, slot, superseded:entry.superseded || [],
+  return entries.filter((item) => !hidden.has(item.slot)).map(({ run, key, label, slot, entry }) => ({
+    name: label || run?.name || key, metric: key, unit: run ? metricDefinition(run,key).unit || '' : '', direction:run ? metricDefinition(run,key).direction : null, slot, superseded:entry.superseded || [],
     points: params.get('smooth') === '1' && /(^train\/|^loss$)/i.test(key) ? ema(entry.points) : entry.points,
   }));
 }
@@ -89,7 +89,7 @@ function drawRunChart(run, params, allRuns) {
   const root = family[0], forkSteps = family.slice(1).map((item) => runMeta(item).parent?.step).filter(Number.isFinite);
   const forkStep = parentOf(run,allRuns) ? runMeta(run).parent?.step : childrenOf(run,allRuns)[0] ? runMeta(childrenOf(run,allRuns)[0]).parent?.step : null;
   const keys = selected.id === 'loss' ? [...new Set([selected.key, run.logs.some((row) => Number.isFinite(row['train/loss'])) ? 'train/loss' : null].filter(Boolean))] : [selected.key];
-  const entries = useLineage ? family.map((member,slot) => { const key = (metricChoices(member).find((item) => item.id === selected.id) || metricChoices(member)[0]).key; return {run:member,key,slot,entry:requestSeries(member,key)}; }) : keys.map((key, i) => ({ run, key, slot: i, entry: requestSeries(run, key) }));
+  const entries = useLineage ? family.map((member,slot) => { const key = (metricChoices(member).find((item) => item.id === selected.id) || metricChoices(member)[0]).key; return {run:member,key,slot,entry:requestSeries(member,key)}; }) : keys.map((key, i) => ({ run, key, label:key, slot: i, entry: requestSeries(run, key) }));
   const host = document.getElementById('chart-host');
   if (!host) return;
   const notice = document.getElementById('chart-notice');
@@ -239,7 +239,7 @@ root.addEventListener('pointerdown', (event) => { if (event.target.closest('.cha
 for (const name of ['pointerup','pointercancel']) document.addEventListener(name, () => { if (chartPointerActive) { chartPointerActive = false; if (renderDeferred) requestAnimationFrame(render); } });
 root.addEventListener('scroll', (event) => { if (event.target.classList?.contains('desktop-sidebar')) { sidebarScroll = event.target.scrollTop; try { sessionStorage.setItem('runs.sidebarScroll',String(sidebarScroll)); } catch {} } },true);
 root.addEventListener('input', (event) => { if (event.target.id === 'search') { state.query = event.target.value; saveOverviewParams(); render(); } });
-document.addEventListener('pointerdown', (event) => { if (!event.target.closest('.chart-card')) document.getElementById('chart-host')?.dispatchEvent(new Event('chart-clear')); });
+document.addEventListener('pointerdown', (event) => { if (!event.target.closest('.chart-card, .baseline-panel, .workspace-sheet, #more-sheet, #more-button, [data-open-workspace]')) document.getElementById('chart-host')?.dispatchEvent(new Event('chart-clear')); });
 const moreSheet = document.getElementById('more-sheet');
 document.getElementById('more-button').addEventListener('click', () => moreSheet.showModal());
 document.getElementById('more-close').addEventListener('click', () => moreSheet.close());

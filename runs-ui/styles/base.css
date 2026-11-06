@@ -247,15 +247,19 @@ body.selecting { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 .workspace-sheet form, .workspace-sheet label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .workspace-sheet label { font-size: 9px; color: var(--mute); }
 .workspace-sheet input:not([type="checkbox"]), .workspace-sheet select { min-height: 40px; max-width: 100%; background: var(--panel); border: 1px solid var(--rule); padding: 4px; }
-.workspace-sheet input[type="checkbox"] { width: 24px; height: 24px; margin: 8px; }
+.workspace-sheet input[type="checkbox"] { appearance: none; -webkit-appearance: none; display: grid; place-content: center; width: 24px; height: 24px; margin: 8px; border: 1px solid var(--frame); background: var(--panel); color: var(--ink); }
+.workspace-sheet input[type="checkbox"]:checked { border-color: var(--sel); background: var(--sel); color: var(--selOn); }
+.workspace-sheet input[type="checkbox"]:checked::after { content: '✓'; font-size: 18px; }
 .workspace-sheet .diff-scroll { overflow: auto; width: 100%; }
 .workspace-sheet .metric-preferences { font-size: 10px; }
 .metric-preferences small { display: block; font-weight: 400; font-size: 9px; color: var(--mute); }
 .metric-preferences input:not([type="checkbox"]) { width: 110px; }
 .saved-views > div { display: flex; gap: 8px; align-items: center; border-bottom: 1px solid var(--rule); }
-.saved-views a { flex: 1; padding: 12px 0; overflow-wrap: anywhere; }
+.saved-views a { flex: 1; display: flex; align-items: center; min-height: 44px; padding: 12px 0; overflow-wrap: anywhere; }
 #project-metrics > button, #save-view > button { min-height: 44px; }
-.more-sheet > button[data-open-workspace] { width: 100%; text-align: left; padding: 12px; }
+.more-sheet > button[data-open-workspace] { width: 100%; min-height: 44px; text-align: left; padding: 12px; }
+.workspace-sheet .pin-control { min-height: 40px; min-width: 40px; justify-content: center; }
+.metric-preferences thead th, .baseline-table thead th { font-weight: 400; font-size: 9px; color: var(--mute); letter-spacing: .08em; }
 @media (min-width: 1024px) { .bottom-nav { grid-template-columns: repeat(6,1fr); } }
 .preview-controls { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0; }
 .preview-controls label { display: flex; align-items: center; gap: 4px; font-size: 9px; color: var(--mute); }
@@ -284,3 +288,4 @@ body.selecting { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 .baseline-table small { display: block; color: var(--mute); }.baseline-table .chip { display: inline-block; margin-left: 4px; }
 .baseline-row { outline: 1px solid var(--frame); outline-offset: -1px; }
 .baseline-note { color: var(--mute); font-size: 9px; }
+@media (pointer: coarse) { .workspace-sheet input:not([type="checkbox"]) { font-size: 16px; } }
