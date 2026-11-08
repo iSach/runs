@@ -29,6 +29,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run')
     parser.add_argument('--previews', action='store_true', help='Also verify the selected run has three protected scientific images')
+    parser.add_argument('--media',action='store_true',help='Verify all named media fields load')
     args = parser.parse_args()
     auth = ThreadingHTTPServer(('127.0.0.1', 0), Auth)
     threading.Thread(target=auth.serve_forever, daemon=True).start()
@@ -114,6 +115,21 @@ http://127.0.0.1:{port} {{
                             page.locator('.preview-image').first.click()
                             page.get_by_label('Close scientific preview').wait_for()
                             page.get_by_label('Close scientific preview').click()
+                        if args.media:
+                            page.get_by_text('SCIENTIFIC PREVIEWS',exact=True).click()
+                            page.locator('#preview-field').wait_for()
+                            fields = page.locator('#preview-field option').all_text_contents()
+                            assert fields
+                            for field in fields:
+                                page.locator('#preview-field').select_option(label=field)
+                                if page.locator('.preview-video').count():
+                                    assert page.locator('.preview-video').get_attribute('src').startswith('/file?path=')
+                                    page.locator('.preview-video').scroll_into_view_if_needed()
+                                    page.wait_for_function('() => document.querySelector(".preview-video").readyState >= 1',timeout=12000)
+                                else:
+                                    page.locator('.preview-image').first.scroll_into_view_if_needed()
+                                    page.wait_for_function('() => [...document.querySelectorAll(".preview-image img")].every(img => img.complete && img.naturalWidth > 0)')
+                            print('Protected named media fields:', fields)
                         assert not errors, errors
                         print('PASS: authenticated loopback preview displays staging run and chart:', code)
                     finally:

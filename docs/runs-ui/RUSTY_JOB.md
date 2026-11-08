@@ -73,8 +73,10 @@ False plus a warning means recording failed: keep the original and inspect
 The receiver confirms file SHA-256, length, exact run/step/name/caption/metadata
 and stable event ID before acknowledging. Replay avoids duplicate events.
 Native media references and `_runs_media.schema_version=1` preserve named
-images/animations/videos for the future UI. Custom scalar charts work now;
-generic media browsing/GIF/MP4 playback is a subsequent frontend task. The
+images/animations/videos for the future UI. Custom scalar charts and named media browsing work in the preview frontend.
+Open SCIENTIFIC PREVIEWS for the field/step selector, animated GIFs, image
+enlargement, native MP4/WebM controls and original-file downloads. Native
+Trackio media records and both Runs media envelopes are supported. The
 existing `runs.preview(...)` API still serves scientific still-image previews.
 Rusty's automatic scheduler observer is separate from receiving these data.
 

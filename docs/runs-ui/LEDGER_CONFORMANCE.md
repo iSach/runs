@@ -96,6 +96,19 @@ NeuralMPM separately passed 132 CPU tests and syntax checks for 76 shell scripts
 See [RESEARCH_WORKFLOW.md](RESEARCH_WORKFLOW.md) for the integration and remaining
 GPU/data preflight; these checks do not establish real-iPhone behavior.
 
+## Named media, 2026-11-08
+
+ the existing preview panel now reads both
+`_runs_preview` and `_runs_media`, plus native Trackio image/video records.
+Images and GIFs use the existing enlargement control; MP4/WebM use native
+inline playback controls, with protected original-file downloads. No scientific
+scale is invented for generic media. The cache refreshes with the run instead
+of retaining the first fetched frames indefinitely. Rusty run discovery and
+its actual EMA rollout images were verified through the authenticated live
+preview; the disposable receiver run covers PNG/GIF/MP4. Rusty scheduler
+monitoring remains separate, so its rows can legitimately show NO DATA while
+the metric charts and media are available. RUN filters exclude those rows.
+
 ## Device
 
 - Verify Safari's diagonal chart drags and pointer cancellation, long press, and page scroll versus horizontal selection.
