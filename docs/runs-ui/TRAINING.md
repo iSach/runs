@@ -43,7 +43,7 @@ the same checkout and credential file:
 
 ```sh
 python -m agent.runs_training_upload /persistent/runs/attempt-001 \
-  --token-file ~/.local/share/trackio-staging/write-token --watch
+  --token-file ~/.local/share/trackio-staging/write-token --drain
 ```
 
 Acknowledgements require exact remote event IDs, steps, metrics and config.
@@ -89,3 +89,16 @@ a stable event ID. The media checkpoint advances only after the exact remote
 event is verified. Lost responses can be replayed safely. Recovery uses the
 same training uploader command above. Media and scalar acknowledgements are
 independent; all local records remain available after a killed uploader.
+
+## Named images, animations and videos
+
+`run.media(name, path, step=step, caption=None, metadata={})` snapshots named
+PNG/JPEG/WebP/GIF/MP4/WebM files without conversion. The versioned `_runs_media`
+record includes the original filename, MIME type, kind, caption, caller metadata,
+SHA-256 and byte length, alongside a native Trackio image/video reference.
+The uploader verifies file bytes and the exact event before acknowledging;
+media failure does not block scalar delivery. Limits default to 256 MiB/file
+and 1 GiB unique media/attempt, configurable on `TrainingRun`. The producer uses
+only the standard library for this path. Viewer playback can be added later
+without re-uploading the data. See [RUSTY_JOB.md](RUSTY_JOB.md) for deployed job
+instructions, final flushing, recovery and current display limitations.

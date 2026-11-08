@@ -8,12 +8,13 @@ import time
 from client.replay import verify_url
 from client.upload_journal import upload_once
 from agent.runs_previews import previews_pending, upload_previews
+from agent.runs_media import media_pending, upload_media
 
 
 def pending(directory):
     path = Path(directory)
     try:
-        return json.loads((path/'upload-checkpoint.json').read_text())['offset'] < (path/'events.jsonl').stat().st_size or previews_pending(directory)
+        return json.loads((path/'upload-checkpoint.json').read_text())['offset'] < (path/'events.jsonl').stat().st_size or previews_pending(directory) or media_pending(directory)
     except (OSError, ValueError, KeyError):
         return True
 
@@ -29,9 +30,21 @@ def drain(directory, token_file):
     with (Path(directory)/'events.jsonl').open() as file:
         header = json.loads(file.readline())
     url = verify_url(header['destination'], allow_loopback=True)
-    count = upload_once(directory, url, token)
-    # Scalar acknowledgements are independent of optional media delivery.
-    count += upload_previews(directory, url, token)
+    count = 0
+    # A failed large upload must not hold a scalar backlog behind its retries.
+    for _ in range(5):
+        uploaded = upload_once(directory, url, token)
+        count += uploaded
+        if uploaded < 100:
+            break
+    errors = []
+    for upload in (upload_previews, upload_media):
+        try:
+            count += upload(directory, url, token)
+        except Exception as exc:
+            errors.append(exc)
+    if errors and not count:
+        raise errors[0]
     return count
 
 
@@ -40,8 +53,13 @@ def main():
     parser.add_argument('directory', type=Path)
     parser.add_argument('--token-file', type=Path, required=True)
     parser.add_argument('--watch', action='store_true')
+    parser.add_argument('--drain', action='store_true', help='Producer has stopped: flush pending records and exit, including after a killed job')
     parser.add_argument('--parent-pid', type=int)
+    parser.add_argument('--drain-seconds', type=int, default=600, help='Retry window after the producer stops; files remain local if exceeded')
     args = parser.parse_args()
+    if args.drain_seconds <= 0:
+        parser.error('--drain-seconds must be positive')
+    args.watch = args.watch or args.drain
     failures = 0
     stopped_at = None
     while True:
@@ -54,11 +72,11 @@ def main():
             if not args.watch:
                 raise SystemExit('Upload unconfirmed; journal retained. Check destination and credential file.')
             count = 0
-        closed = False
+        closed = args.drain
         with (args.directory/'events.jsonl').open('rb') as file:
             # Outcomes are tiny and the only terminal journal record.
             file.seek(max(0, file.seek(0, 2)-1024))
-            closed = b'"type":"outcome"' in file.read()
+            closed = closed or b'"type":"outcome"' in file.read()
         if args.parent_pid:
             try:
                 os.kill(args.parent_pid, 0)
@@ -67,9 +85,11 @@ def main():
         if closed:
             stopped_at = stopped_at or time.monotonic()
         if not args.watch or (closed and not pending(args.directory)):
-            print('Upload confirmed' if not pending(args.directory) else 'More records remain; run again')
+            if pending(args.directory):
+                raise SystemExit('More records remain; use --drain after the producer stops. Local files retained.')
+            print('Upload confirmed')
             return
-        if stopped_at and time.monotonic()-stopped_at > 30:
+        if stopped_at and time.monotonic()-stopped_at > args.drain_seconds:
             raise SystemExit('Upload pending; journal retained')
         if not count:
             time.sleep(min(30, 2**min(failures, 5)) if failures else 1)

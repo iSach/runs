@@ -4,6 +4,7 @@ Import TrainingRun from a checkout containing agent/ and client/. See
 docs/runs-ui/TRAINING.md for recovery and Slurm examples.
 """
 import json
+import numbers
 import os
 from pathlib import Path
 import re
@@ -20,7 +21,8 @@ class TrainingRun:
     def __init__(self, *, project, name, directory, config, destination,
                  token_file=None, cluster=None, metrics=None, primary_metric=None,
                  total_steps=None, logical_run_id=None, resume=None, code_revision=None,
-                 rank=None, upload=True, max_bytes=100*1024*1024, uploader_python=None):
+                 rank=None, upload=True, max_bytes=100*1024*1024, uploader_python=None,
+                 max_media_file_bytes=256*1024*1024, max_media_bytes=1024**3):
         self.process = None
         self.error = None
         self.writer = None
@@ -32,6 +34,10 @@ class TrainingRun:
         self.token_file = Path(token_file).expanduser().resolve() if token_file else None
         self.upload = upload and self.token_file is not None
         self.uploader_python = str(uploader_python or sys.executable)
+        self.max_media_file_bytes = max_media_file_bytes
+        self.max_media_bytes = max_media_bytes
+        if any(not isinstance(v, int) or isinstance(v, bool) or v <= 0 for v in (max_media_file_bytes, max_media_bytes)):
+            raise ValueError('media budgets must be positive integer byte counts')
         if not self.enabled:
             return
         if not PROJECT.fullmatch(project) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}', name):
@@ -106,6 +112,15 @@ class TrainingRun:
     def log(self, metrics, *, step):
         if not self.enabled or not self.writer:
             return False
+        # NumPy scalar types implement these stdlib interfaces. Tensor callers
+        # explicitly use .item(), keeping GPU synchronization their decision.
+        if isinstance(step, numbers.Integral) and not isinstance(step, bool):
+            step = int(step)
+        if not isinstance(metrics, dict):
+            raise ValueError('metrics must be a non-empty mapping')
+        metrics = {key: int(value) if isinstance(value, numbers.Integral) and not isinstance(value, bool)
+                   else float(value) if isinstance(value, numbers.Real) and not isinstance(value, bool)
+                   else value for key, value in metrics.items()}
         result = self.writer.log(metrics, step=step)
         if not result:
             self._fail(self.writer.error or 'local append failed')
@@ -135,6 +150,25 @@ class TrainingRun:
             self._fail('preview recording unavailable: ' + type(exc).__name__)
             return False
 
+    def media(self, name, path, *, step, caption=None, metadata=None):
+        """Snapshot a named image/GIF/video without encoding or networking.
+
+        True means recorded locally, not yet acknowledged by the server.
+        On recording failure, keep the original file and inspect run.error.
+        """
+        if not self.enabled or not self.writer:
+            return False
+        try:
+            from agent.runs_media import record_media
+            if isinstance(step, numbers.Integral) and not isinstance(step, bool):
+                step = int(step)
+            result = record_media(self.writer, name=name, path=path, step=step, caption=caption,
+                metadata=metadata, max_file_bytes=self.max_media_file_bytes, max_total_bytes=self.max_media_bytes)
+            self._start_worker()
+            return result
+        except (OSError, ValueError, TypeError) as exc:
+            self._fail('media was not recorded: ' + (str(exc) if isinstance(exc, (ValueError, TypeError)) else type(exc).__name__))
+            return False
     def finish(self, outcome='completed', *, wait_seconds=3):
         if not self.enabled or not self.writer or self.writer.closed:
             return
