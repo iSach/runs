@@ -169,6 +169,29 @@ class TrainingRun:
         except (OSError, ValueError, TypeError) as exc:
             self._fail('media was not recorded: ' + (str(exc) if isinstance(exc, (ValueError, TypeError)) else type(exc).__name__))
             return False
+    def curve(self, name, y, *, step, x=None, x_label=None, y_label=None, x_scale=None, y_scale=None, caption=None):
+        """Record a 1-D curve (y over x) at this step, e.g. a spectrum or a profile.
+
+        Log the same name at several steps to scrub through them in the viewer.
+        y (and x, when given) are lists or 1-D arrays of up to 5000 numbers; x
+        defaults to 0..n-1, non-finite y values become gaps. Scales are
+        'linear', 'log' or None (chosen by the viewer). True means recorded
+        locally, not yet acknowledged by the server.
+        """
+        if not self.enabled or not self.writer:
+            return False
+        try:
+            from agent.runs_curves import record_curve
+            if isinstance(step, numbers.Integral) and not isinstance(step, bool):
+                step = int(step)
+            result = record_curve(self.writer, name=name, y=y, x=x, step=step, x_label=x_label, y_label=y_label,
+                x_scale=x_scale, y_scale=y_scale, caption=caption)
+            self._start_worker()
+            return result
+        except (OSError, ValueError, TypeError) as exc:
+            self._fail('curve was not recorded: ' + (str(exc) if isinstance(exc, (ValueError, TypeError)) else type(exc).__name__))
+            return False
+
     def finish(self, outcome='completed', *, wait_seconds=3):
         if not self.enabled or not self.writer or self.writer.closed:
             return

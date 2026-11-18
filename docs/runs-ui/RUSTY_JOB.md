@@ -39,6 +39,9 @@ runs.media("figures/state", png_path, step=int(step), caption="State")
 runs.media("rollout/animation", gif_path, step=int(step))
 runs.media("rollout/video", mp4_path, step=int(step), metadata={"sample": "valid-0"})
 
+# 1-D curves (spectra, profiles, error per horizon), scrubbed with a step bar:
+runs.curve("spectra/energy", spectrum, x=wavenumbers, step=int(step), x_label="k", x_scale="log")
+
 # At the end; this records the local outcome and waits briefly for uploads.
 runs.finish()
 ```

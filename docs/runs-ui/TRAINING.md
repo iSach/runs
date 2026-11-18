@@ -102,3 +102,30 @@ and 1 GiB unique media/attempt, configurable on `TrainingRun`. The producer uses
 only the standard library for this path. Viewer playback can be added later
 without re-uploading the data. See [RUSTY_JOB.md](RUSTY_JOB.md) for deployed job
 instructions, final flushing, recovery and current display limitations.
+
+## 1-D curves over steps
+
+`run.curve(name, y, step=step, x=None, x_label=None, y_label=None, x_scale=None,
+y_scale=None, caption=None)` records one curve (y over x) at a step, for
+example an energy spectrum, a radial profile or an error per rollout horizon.
+Log the same name at several steps: the viewer shows it as an interactive
+chart (hover, enlarge, compare runs) with a step bar underneath, like media.
+
+```python
+run.curve("spectra/energy", spectrum, x=wavenumbers, step=step,
+          x_label="k", y_label="E(k)", x_scale="log", y_scale="log")
+run.curve("rollout/error_by_horizon", errors, step=step, x_label="horizon")
+```
+
+`y` and `x` are lists or 1-D arrays (anything with `.tolist()`) of at most
+5000 numbers, and `x` defaults to `0..n-1`. Non-finite `y` values become gaps;
+`x` must be finite. Values keep seven significant digits. A scale of `None`
+lets the viewer choose (Y follows the toolbar); `'log'` or `'linear'` fixes it.
+Like media, curves go to their own fsync'd manifest (`curves.jsonl`) and never
+block scalars. The uploader logs each as a `runs.curve` value with a stable
+event ID and advances its checkpoint only after the server returns exactly that
+value; a lost response is replayed without duplicates
+(`tests/runs_curves_probe.py`). Every logged curve is part of the run's history,
+so prefer a few hundred points at your evaluation cadence over 5000 points at
+every step.
+

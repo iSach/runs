@@ -9,12 +9,13 @@ from client.replay import verify_url
 from client.upload_journal import upload_once
 from agent.runs_previews import previews_pending, upload_previews
 from agent.runs_media import media_pending, upload_media
+from agent.runs_curves import curves_pending, upload_curves
 
 
 def pending(directory):
     path = Path(directory)
     try:
-        return json.loads((path/'upload-checkpoint.json').read_text())['offset'] < (path/'events.jsonl').stat().st_size or previews_pending(directory) or media_pending(directory)
+        return json.loads((path/'upload-checkpoint.json').read_text())['offset'] < (path/'events.jsonl').stat().st_size or previews_pending(directory) or media_pending(directory) or curves_pending(directory)
     except (OSError, ValueError, KeyError):
         return True
 
@@ -38,7 +39,7 @@ def drain(directory, token_file):
         if uploaded < 100:
             break
     errors = []
-    for upload in (upload_previews, upload_media):
+    for upload in (upload_previews, upload_media, upload_curves):
         try:
             count += upload(directory, url, token)
         except Exception as exc:
