@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Run the local tests in tiers; CLAUDE.md says when to use which.
+#   scripts/check        Python and JS unit tests (~3 s)
+#   scripts/check ui     + the live view browser test (~20 s)
+#   scripts/check all    + local server probes and classic UI browser tests (~1 min)
+# Each step prints one line; a failing step also prints its output.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+tier=${1:-unit}
+case $tier in unit|ui|all) ;; *) echo "usage: scripts/check [ui|all]" >&2; exit 2 ;; esac
+
+py=.venv/bin/python
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+failed=0
+
+step() {
+  local name=$1 start=$SECONDS; shift
+  if "$@" >"$log" 2>&1; then
+    printf 'ok    %-28s %3d s\n' "$name" $((SECONDS - start))
+  else
+    printf 'FAIL  %-28s %3d s\n' "$name" $((SECONDS - start))
+    tail -n 40 "$log" | sed 's/^/      /'
+    failed=1
+  fi
+}
+
+step 'python unit' $py -m unittest discover -s tests -p 'test_*.py'
+step 'js unit' node --test tests/runs-ui-*.test.mjs
+
+if [[ $tier != unit ]]; then
+  step 'live view browser' $py tests/runs_live_browser.py
+fi
+
+if [[ $tier == all ]]; then
+  for probe in curves system training media observer ui; do
+    step "${probe} probe" $py "tests/runs_${probe}_probe.py"
+  done
+  step 'preview proxy' $py tests/runs_preview_proxy.py
+  step 'classic ux browser' $py tests/runs_ux_browser.py
+  step 'classic monitoring browser' $py tests/runs_monitoring_browser.py
+fi
+
+exit $failed
