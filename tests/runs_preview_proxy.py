@@ -119,10 +119,10 @@ with tempfile.TemporaryDirectory(prefix='runs-preview-test-') as tmp:
             page = context.new_page()
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
-            page.goto(f'http://127.0.0.1:{port}/preview/?demo=1', wait_until='networkidle')
+            page.goto(f'http://127.0.0.1:{port}/preview/classic.html?demo=1', wait_until='networkidle')
             page.get_by_text('DEMO · SYNTHETIC').wait_for()
             assert page.locator('.run-link').count() == 16
-            page.goto(f'http://127.0.0.1:{port}/preview/', wait_until='networkidle')
+            page.goto(f'http://127.0.0.1:{port}/preview/classic.html', wait_until='networkidle')
             page.get_by_text('EXPERIMENT MONITOR · STAGING').wait_for()
             page.get_by_text('alan-test').wait_for()
             assert any(row[0] == '/api/get_logs' for row in TrackioReadFixture.received)

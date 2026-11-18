@@ -1,5 +1,5 @@
 [Unit]
-Description=Trackio synthetic staging dashboard (loopback only)
+Description=Trackio staging server with the Runs live interface (loopback only)
 After=network.target
 
 [Service]
@@ -8,7 +8,7 @@ WorkingDirectory=/home/sach/track
 Environment=TRACKIO_DIR=/home/sach/track/data/staging/server
 Environment=TRACKIO_TOKEN_FILE=/home/sach/track/data/staging/secrets/write-token
 Environment=TRACKIO_PORT=17860
-Environment=TRACKIO_FRONTEND_DIR=/home/sach/track/frontend/trackio-0.44.0/dist
+Environment=TRACKIO_FRONTEND_DIR=/home/sach/track/runs-ui
 ExecStart=/home/sach/track/.venv/bin/python /home/sach/track/server/launch.py
 Restart=on-failure
 RestartSec=3

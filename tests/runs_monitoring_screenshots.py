@@ -26,7 +26,7 @@ try:
         try:
             page = browser.new_page(viewport={'width': 1440, 'height': 900})
             for name, route, selector in [('overview', '#/', '.run-link'), ('detail', '#/run/fno-navier-stokes/training-seed-01?id=demo-01', '.system-verdict'), ('fleet', '#/fleet', '.fleet-row'), ('queue', '#/queue', '.queue-now'), ('cost', '#/cost', '.allocation-bar')]:
-                page.goto(f'http://127.0.0.1:{server.server_port}/?demo=1{route}', wait_until='networkidle')
+                page.goto(f'http://127.0.0.1:{server.server_port}/classic.html?demo=1{route}', wait_until='networkidle')
                 page.locator(selector).first.wait_for()
                 page.add_style_tag(content='html { filter: grayscale(1) !important; }')
                 page.screenshot(path=str(OUTPUT / f'{name}-greyscale.png'), full_page=True)

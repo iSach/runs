@@ -32,7 +32,7 @@ def main():
                 page = browser.new_page(viewport={'width':width,'height':900},has_touch=width==390,is_mobile=width==390,color_scheme=theme)
                 errors = []
                 page.on('pageerror',lambda error:errors.append(str(error)))
-                page.goto(f'http://127.0.0.1:{server.server_port}/?demo=1',wait_until='networkidle')
+                page.goto(f'http://127.0.0.1:{server.server_port}/classic.html?demo=1',wait_until='networkidle')
                 page.get_by_label('Search runs').fill('training-seed-01')
                 if width == 390:
                     page.get_by_role('button',name='MORE',exact=True).click()
@@ -54,7 +54,7 @@ def main():
                 sheet.get_by_role('link',name='My validation view').click()
                 page.wait_for_function("() => document.getElementById('search').value === 'training-seed-01'")
                 assert page.locator('.run-link').count() == 1
-                page.goto(f'http://127.0.0.1:{server.server_port}/?demo=1#/run/fno-navier-stokes/training-seed-01?id=demo-01',wait_until='networkidle')
+                page.goto(f'http://127.0.0.1:{server.server_port}/classic.html?demo=1#/run/fno-navier-stokes/training-seed-01?id=demo-01',wait_until='networkidle')
                 assert not page.locator('.preview-image').count()
                 assert 'val/loss' in page.locator('.chart-readout').inner_text()
                 assert 'train/loss' in page.locator('.chart-readout').inner_text()
@@ -72,7 +72,7 @@ def main():
                 picks = [{'key':'["fno-navier-stokes","demo-01"]','slot':0},{'key':'["fno-navier-stokes","demo-04"]','slot':1}]
                 page.evaluate('(picks) => localStorage.setItem("runs.compare.demo",JSON.stringify(picks))',picks)
                 page.reload(wait_until='networkidle')
-                page.goto(f'http://127.0.0.1:{server.server_port}/?demo=1#/compare',wait_until='networkidle')
+                page.goto(f'http://127.0.0.1:{server.server_port}/classic.html?demo=1#/compare',wait_until='networkidle')
                 page.locator('.baseline-table').wait_for()
                 page.get_by_label('Baseline run').select_option('["fno-navier-stokes","demo-04"]')
                 page.wait_for_function('() => document.querySelector(".baseline-row th").textContent.includes("training-seed-04")')

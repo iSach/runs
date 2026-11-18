@@ -92,7 +92,7 @@ trackio.finish()
             page = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
-            page.goto(url + '/?demo=1', wait_until='networkidle')
+            page.goto(url + '/classic.html?demo=1', wait_until='networkidle')
             page.get_by_text('DEMO · SYNTHETIC').wait_for()
             assert page.locator('.run-link').count() == 16
             if os.environ.get('RUNS_TEST_SCREENSHOTS'):
@@ -169,7 +169,7 @@ trackio.finish()
             assert page.locator('.desktop-sidebar').is_visible()
             if os.environ.get('RUNS_TEST_SCREENSHOTS'):
                 page.screenshot(path=str(Path(os.environ['RUNS_TEST_SCREENSHOTS']) / 'run-desktop.png'), full_page=True)
-            page.goto(url + '/', wait_until='networkidle')
+            page.goto(url + '/classic.html', wait_until='networkidle')
             page.get_by_text('EXPERIMENT MONITOR').wait_for()
             assert page.locator('.run-link').count() == 3
             assert page.locator('.run-link[aria-label*="agent-smoke, RUN"]').count() == 1

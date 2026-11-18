@@ -5,6 +5,7 @@ This is an operational **staging** service. Do not point valuable research runs 
 ## Access
 
 - Browser: `https://runs.isach.be`. Authelia is at `https://auth.runs.isach.be`. The initial username and password are in the owner-only `data/staging/secrets/browser-bootstrap` file. Register a passkey through the portal's WebAuthn settings; the one-time verification code is written to the owner-only `data/staging/authelia/notifications.txt`. Do not paste either into chat or logs. Registration and login were tested with a virtual passkey; Sacha's real iCloud passkey enrollment is pending.
+- The browser address opens the Runs live view (`runs-ui/`, served by Trackio through `TRACKIO_FRONTEND_DIR`); the earlier monitor is at `/classic.html`. See `docs/runs-ui/IMPLEMENTATION.md`.
 - SDK: `https://ingest.runs.isach.be`. The owner-only staging token is in `data/staging/secrets/write-token`. The machine credential grants read and write access. Browser requests go through Authelia and only selected read APIs and safe methods reach Trackio. Neither internal service port is public.
 - Authentication uses Authelia 4.39.28 and Redis 8.2.11 pinned by digest in `auth/compose.staging.yml`. Browser sessions are configured for 30 days; a virtual-passkey session survived an Authelia restart in a local test.
 

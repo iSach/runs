@@ -27,7 +27,7 @@ try:
                 page = browser.new_page(viewport={'width': width, 'height': height}, is_mobile=width == 390, has_touch=width == 390)
                 errors = []
                 page.on('pageerror', lambda error: errors.append(str(error)))
-                base = f'http://127.0.0.1:{server.server_port}/?demo=1'
+                base = f'http://127.0.0.1:{server.server_port}/classic.html?demo=1'
                 page.goto(base, wait_until='networkidle')
                 first_row = page.locator('.ledger-row').first.bounding_box()['y']
                 sidebar_width = page.locator('.desktop-sidebar').bounding_box()['width'] if width == 1440 else None

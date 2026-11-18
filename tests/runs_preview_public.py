@@ -4,7 +4,7 @@ import httpx
 
 BASE = 'https://runs.isach.be'
 with httpx.Client(timeout=15, follow_redirects=False, trust_env=False) as client:
-    for path in ('/preview/', '/preview/?demo=1', '/preview/fixtures/demo.json', '/preview/js/main.js', '/'):
+    for path in ('/preview/', '/preview/?demo=1', '/preview/fixtures/demo.json', '/preview/js/main.js', '/', '/js/live/main.js', '/classic.html', '/runs.config.json'):
         response = client.get(BASE + path)
         if response.status_code not in (301, 302, 303, 401, 403):
             raise RuntimeError(f'Anonymous access was not rejected for {path}: {response.status_code}')

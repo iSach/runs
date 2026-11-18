@@ -25,7 +25,7 @@ def main():
     server = ThreadingHTTPServer(('127.0.0.1', 0), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    base = f'http://127.0.0.1:{server.server_port}/?demo=1'
+    base = f'http://127.0.0.1:{server.server_port}/classic.html?demo=1'
     fixture = json.loads((ROOT / 'runs-ui/fixtures/demo.json').read_text())
     project, records = next((p, rs) for p, rs in fixture['projects'].items() if not p.startswith('_'))
     picks = [{'key': json.dumps([project, item['id']], separators=(',', ':')), 'slot': i} for i, item in enumerate(records[:2])]

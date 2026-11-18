@@ -98,7 +98,7 @@ http://127.0.0.1:{port} {{
                         page = context.new_page()
                         errors = []
                         page.on('pageerror', lambda error: errors.append(str(error)))
-                        page.goto(url + '/preview/', wait_until='networkidle')
+                        page.goto(url + '/preview/classic.html', wait_until='networkidle')
                         page.get_by_text('EXPERIMENT MONITOR · STAGING').wait_for()
                         page.get_by_label('Search runs').fill(args.run)
                         run = page.locator('.run-link').filter(has_text=args.run).first

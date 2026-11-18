@@ -1,4 +1,5 @@
 {
+  "live": {"pollSeconds": 5, "idlePollSeconds": 15, "liveMinutes": 5, "liveMaxMinutes": 45, "schedulerMinutes": 15},
   "pollSeconds": {"overview": 30, "run": 15, "sched": 60},
   "thresholds": {"syncLostMin": 15, "staleMinFloorMin": 15, "staleCadenceFactor": 3},
   "clusters": {},

@@ -25,7 +25,7 @@ export function safeMediaUrl(image, {demo = false, mediaDir = '', fileBase = './
   const extension = image?._type === 'trackio.image' ? /\.(png|jpe?g|webp)$/i : image?._type === 'trackio.video' ? /\.(gif|mp4|webm)$/i : null;
   if (!extension || typeof path !== 'string' || !extension.test(path)) return null;
   if (!/^[A-Za-z0-9_./-]+$/.test(path) || path.startsWith('/') || path.split('/').some((part) => !part || part === '..' || part === '.')) return null;
-  if (demo) return path.startsWith('fixtures/previews/') ? `./${path}` : null;
+  if (demo) return /^fixtures\/(previews|showcase)\//.test(path) ? `./${path}` : null;
   if (typeof mediaDir !== 'string' || !mediaDir.startsWith('/') || /[%?#\u0000-\u001f]/.test(mediaDir)) return null;
   return `${fileBase}?path=${encodeURIComponent(`${mediaDir.replace(/\/$/,'')}/${path}`)}`;
 }
