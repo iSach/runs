@@ -27,8 +27,8 @@ export function createData({ api, demo = false }) {
       for (const config of Object.values(configs)) if (config && typeof config === 'object') delete config._Command;
       return configs;
     },
-    /** Per-run totals over rows with id > cursor. */
-    aggregate: (project, cursor = 0) => sql(project, `SELECT run_id, MAX(run_name) AS run_name, MAX(step) AS last_step, COUNT(DISTINCT step) AS steps, MAX(timestamp) AS last_ts, MIN(timestamp) AS first_ts, COUNT(*) AS n, MAX(id) AS last_id FROM metrics WHERE id > ${Number(cursor) || 0} GROUP BY run_id`),
+    /** Per-run totals over rows with id > cursor, and the run's own reported ending if it arrived. */
+    aggregate: (project, cursor = 0) => sql(project, `SELECT run_id, MAX(run_name) AS run_name, MAX(step) AS last_step, COUNT(DISTINCT step) AS steps, MAX(timestamp) AS last_ts, MIN(timestamp) AS first_ts, COUNT(*) AS n, MAX(id) AS last_id, MAX(CASE WHEN instr(metrics, '"_event/outcome"') > 0 AND json_valid(metrics) THEN json_extract(metrics, '$."_event/outcome"') END) AS outcome FROM metrics WHERE id > ${Number(cursor) || 0} GROUP BY run_id`),
     /**
      * Rows of one run after `afterId`. A very long history is thinned on the
      * first load (every k-th row plus the newest 2000); later polls are exact.

@@ -38,6 +38,14 @@ MODEL_CHECKS = """async () => {
   check('stale is explained with its age', said(run({ lastAt: iso(2 * 3600e3) }), sched(2)) === 'Slurm says this job is running, but no data has arrived for 2h.');
   check('endings are explained in words', said(run(), sched(6)) === 'Slurm ended this job: out of memory.');
   check('silence is explained, not judged', said(run({ lastAt: iso(3 * 86400e3) })) === 'No new data for 3d, and no Slurm report on how it ended.');
+  const reported = new Map();
+  m.mergeAggregate(reported, [{ run_id: 'r', n: 2, last_id: 5, last_ts: iso(1), first_ts: iso(9) }, { run_id: 'q', n: 1, last_id: 6, last_ts: iso(1), first_ts: iso(9), outcome: null }]);
+  m.mergeAggregate(reported, [{ run_id: 'r', n: 1, last_id: 7, last_ts: iso(1), first_ts: iso(1), outcome: 1 }]);
+  check('a reported ending is kept from the run list query', reported.get('r').outcome === 1 && reported.get('q').outcome === undefined);
+  check('the run\\'s own ending shows even with fresh data and no Slurm', m.runStatus(run({ outcome: 1 }), now).code === 'DONE' && !m.runStatus(run({ outcome: 1 }), now).live);
+  check('the run\\'s own ending wins over a reused Slurm job id', m.runStatus(run({ outcome: 2 }), now, sched(3)).code === 'FAILED' && m.runStatus(run({ outcome: 3 }), now, sched(2)).code === 'STOPPED');
+  check('an unknown outcome says nothing', m.runStatus(run({ outcome: 4 }), now).state === 'run');
+  check('reported endings are explained', said(run({ outcome: 1 })) === 'The training script reported it completed.' && said(run({ outcome: 2 })) === 'The training script stopped on an error.');
   const data = m.newRunData();
   m.ingestRows(data, [
     { id: 1, step: 10, timestamp: iso(50e3), metrics: JSON.stringify({ 'train/loss': 1, '_event/attempt': 1, 'monitor/produced_unix': 5, 'eval/final': 3 }) },

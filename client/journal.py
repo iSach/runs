@@ -22,6 +22,7 @@ class ScalarJournal:
         self.error = None
         self.closed = False
         self.fd = None
+        self.last_step = None
         self.directory = Path(directory)
         self.max_bytes = max_bytes
         if not self.enabled:
@@ -88,14 +89,21 @@ class ScalarJournal:
                 finite[key] = value
             else:
                 nonfinite[key] = 'nan' if math.isnan(value) else ('inf' if value > 0 else '-inf')
-        return self._append({'type': 'metric', 'id': uuid.uuid4().hex, 'step': step, 'produced_unix': time.time(), 'metrics': finite, 'nonfinite': nonfinite})
+        result = self._append({'type': 'metric', 'id': uuid.uuid4().hex, 'step': step, 'produced_unix': time.time(), 'metrics': finite, 'nonfinite': nonfinite})
+        if result:
+            self.last_step = step if self.last_step is None else max(self.last_step, step)
+        return result
 
     def finish(self, outcome='completed'):
         if not self.enabled or self.closed:
             return False
         if outcome not in ('completed', 'failed', 'interrupted', 'unknown'):
             raise ValueError('unsupported outcome')
-        result = self._append({'type': 'outcome', 'outcome': outcome, 'produced_unix': time.time()})
+        record = {'type': 'outcome', 'outcome': outcome, 'produced_unix': time.time()}
+        if self.last_step is not None:
+            # The uploader logs the outcome at this step.
+            record['step'] = self.last_step
+        result = self._append(record)
         self.close()
         return result
 

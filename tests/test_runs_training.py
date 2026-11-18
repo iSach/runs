@@ -45,7 +45,8 @@ class TrainingIntegrationTests(unittest.TestCase):
                         config={}, destination='https://offline.example.test', upload=False) as run:
                     self.assertTrue(run.log({'loss': .1}, step=2))
                     raise RuntimeError('trainer error')
-            self.assertEqual(json.loads((path/'events.jsonl').read_text().splitlines()[-1])['outcome'], 'failed')
+            last = json.loads((path/'events.jsonl').read_text().splitlines()[-1])
+            self.assertEqual((last['outcome'], last['step']), ('failed', 2), 'the outcome carries the last logged step')
 
     def test_storage_full_is_visible_and_training_continues(self):
         with tempfile.TemporaryDirectory() as tmp, warnings.catch_warnings(record=True) as notices:

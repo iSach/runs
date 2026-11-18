@@ -71,7 +71,9 @@ def exercise(base, url, token_file, cluster, *, faults=False):
         rows = api(client,url,token,'get_logs',project,run_id=run.identity['id'])
         media = [row for row in rows if '_runs_media' in row]
         scalars = [row for row in rows if 'custom/score' in row]
-        assert len(media) == 3 and len(scalars) == 3 and len(rows) == 7, len(rows)
+        # 3 media + 3 scalars + the attempt event + the run's own outcome.
+        assert len(media) == 3 and len(scalars) == 3 and len(rows) == 8, len(rows)
+        assert [row['_event/outcome'] for row in rows if '_event/outcome' in row] == [1]
         assert [row['custom/score'] for row in scalars] == [1/3,2/3,1]
         assert {row['_runs_media']['kind'] for row in media} == {'image','animation','video'}
         settings = api(client,url,token,'get_settings')

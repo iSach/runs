@@ -6,6 +6,9 @@ import { formatValue } from '../format.js';
 
 const TERMINAL = new Set(['COMPLETED', 'FAILED', 'TIMEOUT', 'OUT_OF_MEMORY', 'CANCELLED', 'NODE_FAIL', 'PREEMPTED']);
 const CODE = { OUT_OF_MEMORY: 'OOM', NODE_FAIL: 'NODE FAIL', COMPLETED: 'DONE' };
+// The training script's own account of how it ended (`_event/outcome`, see client/upload_journal.py).
+// 4 (unknown) is deliberately absent: it says nothing.
+const OUTCOME = { 1: ['done', 'DONE', 'completed'], 2: ['fail', 'FAILED', 'failed'], 3: ['fail', 'STOPPED', 'interrupted'] };
 
 export const time = (value) => {
   if (value == null || value === '') return null;
@@ -56,6 +59,11 @@ export function runStatus(run, now = Date.now(), sched = null, options = {}) {
   const raw = job && sched?.row ? sched.row[`job/${job}/state`] : undefined;
   const observed = typeof raw === 'number' ? schedulerState(raw) : raw || null;
   const schedFresh = sched?.observedAt != null && now - sched.observedAt <= (options.schedulerMinutes ?? 15) * 60000;
+  // The run's own report wins: it is about exactly this attempt, while a requeued Slurm job can reuse its id.
+  if (OUTCOME[run.outcome]) {
+    const [state, code, outcome] = OUTCOME[run.outcome];
+    return { state, code, live: false, scheduler: observed, source: 'script', outcome };
+  }
   if (observed && TERMINAL.has(observed)) return { state: observed === 'COMPLETED' ? 'done' : 'fail', code: CODE[observed] || observed, live: false, scheduler: observed };
   if (observed && schedFresh) {
     if (observed === 'PENDING' || observed === 'CONFIGURING') return { state: 'queue', code: 'QUEUED', live: false, scheduler: observed };
@@ -69,6 +77,10 @@ const ENDING = { FAILED: 'it failed', TIMEOUT: 'time limit reached', OUT_OF_MEMO
 /** One plain sentence saying what a run's status means (hover text and the detail view). */
 export function statusText(status, run, now = Date.now()) {
   const age = time(run.lastAt) === null ? null : ageShort(run.lastAt, now);
+  if (status.source === 'script') {
+    return { completed: 'The training script reported it completed.', failed: 'The training script stopped on an error.',
+      interrupted: 'The training script was interrupted (Ctrl-C or an exit call).' }[status.outcome];
+  }
   switch (status.state) {
     case 'run': return `Running: new data ${age} ago.`;
     case 'stale': return age ? `Slurm says this job is running, but no data has arrived for ${age}.` : 'Slurm says this job is running, but no data has arrived yet.';
@@ -94,6 +106,7 @@ export function mergeAggregate(runs, rows) {
     if (Number.isFinite(row.steps)) run.steps = Math.max(run.steps || 0, row.steps);
     if (row.last_ts && (!run.lastAt || row.last_ts > run.lastAt)) run.lastAt = row.last_ts;
     if (row.first_ts && (!run.firstAt || row.first_ts < run.firstAt)) run.firstAt = row.first_ts;
+    if (Number.isFinite(row.outcome)) run.outcome = row.outcome;
   }
   return cursor;
 }

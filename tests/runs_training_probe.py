@@ -72,7 +72,10 @@ def main():
                     drain(directory, token_file)
                 assert drain(directory, token_file) == 0
                 rows = client.post(url+'/api/get_logs', json={'project': 'adapter-probe', 'run_id': run.identity['id']}).json()['data']
-                assert len(rows) == 122
+                assert len(rows) == 123
+                # The run's own ending arrives once, at its last step, in the form the live view's run list reads.
+                ending = "SELECT step, json_extract(metrics, '$.\"_event/outcome\"') AS outcome FROM metrics WHERE run_id = '"+run.identity['id']+"' AND instr(metrics, '\"_event/outcome\"') > 0 AND json_valid(metrics)"
+                assert client.post(url+'/api/query_project',json={'project':'adapter-probe','query':ending}).json()['data']['rows'] == [{'step': 119, 'outcome': 1}]
                 preview = next(row['_runs_preview'] for row in rows if '_runs_preview' in row)
                 assert preview['unit'] == 'K' and preview['limits'] == [0,10]
                 query = "SELECT step, timestamp, metrics FROM metrics WHERE run_id = '"+run.identity['id']+"' AND json_type(metrics, '$._runs_preview') = 'object' ORDER BY id DESC LIMIT 200"
@@ -85,7 +88,7 @@ def main():
                     assert actual.getpixel((0,0)) == 128
                 assert len([r for r in rows if 'train/mse' in r]) == 120
                 assert next(row['train/mse'] for row in reversed(rows) if 'train/mse' in row) == 1/120
-            print('PASS: offline producer, 120 metrics, batch recovery, scalar/media response-loss replay, immutable image bytes, no duplicates')
+            print('PASS: offline producer, 120 metrics, batch recovery, scalar/media response-loss replay, immutable image bytes, no duplicates, reported outcome')
         finally:
             server.terminate()
             server.wait(timeout=10)

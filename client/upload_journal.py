@@ -2,6 +2,7 @@
 """Experimental one-shot uploader for a scalar journal; not production ready."""
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -15,6 +16,9 @@ from client.replay import api, verify_url
 
 HEX = re.compile(r'^[0-9a-f]{32}$')
 PROJECT = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$')
+# How the attempt ended, by its own account. Uploaded as the hidden metric
+# `_event/outcome`; the live view (runs-ui/js/live/model.js) shows it as DONE / FAILED / STOPPED.
+OUTCOMES = {'completed': 1, 'failed': 2, 'interrupted': 3, 'unknown': 4}
 
 
 def _record(file):
@@ -75,17 +79,26 @@ def upload_once(directory, url, token, *, after_send=None):
             file.seek(position)
             entries = []
             end = position
+            last_step = 0
             while len(entries) < 100:
                 record = _record(file)
                 if record is None:
                     break
                 if record.get('type') == 'outcome':
-                    # Outcome stays in the journal; scheduler/UI status support
-                    # is not implemented by this uploader.
+                    # The last record of a journal. Its row id is derived from the
+                    # attempt, so a replay after a lost response cannot duplicate it.
+                    # Journals written before outcomes carried a step use the last one seen.
+                    code, step = OUTCOMES.get(record.get('outcome')), record.get('step', last_step)
+                    if code is None or not isinstance(step, int) or isinstance(step, bool) or step < 0:
+                        raise RuntimeError('unsupported journal outcome')
+                    entries.append({'project': header['project'], 'run': header['name'], 'run_id': attempt, 'step': step,
+                                    'metrics': {'_event/outcome': code, 'monitor/produced_unix': record['produced_unix']},
+                                    'log_id': hashlib.sha256(f'{attempt}:outcome'.encode()).hexdigest()[:32], 'config': config})
                     end = file.tell()
                     break
                 if record.get('type') != 'metric' or not HEX.fullmatch(record.get('id', '')):
                     raise RuntimeError('unsupported journal record')
+                last_step = max(last_step, record['step'])
                 metrics = dict(record['metrics'])
                 metrics['monitor/produced_unix'] = record['produced_unix']
                 for key in record['nonfinite']:
