@@ -34,6 +34,10 @@ MODEL_CHECKS = """async () => {
   check('running without data is stale', m.runStatus(run({ lastAt: iso(3 * 3600e3) }), now, sched(2)).state === 'stale');
   check('old running observation is ignored', m.runStatus(run({ lastAt: iso(3 * 3600e3) }), now, sched(2, 3600e3)).state === 'quiet');
   check('pending is queued', m.runStatus(run({ lastAt: null, rows: 0 }), now, sched(1)).state === 'queue');
+  const said = (r, s) => m.statusText(m.runStatus(r, now, s), r, now);
+  check('stale is explained with its age', said(run({ lastAt: iso(2 * 3600e3) }), sched(2)) === 'Slurm says this job is running, but no data has arrived for 2h.');
+  check('endings are explained in words', said(run(), sched(6)) === 'Slurm ended this job: out of memory.');
+  check('silence is explained, not judged', said(run({ lastAt: iso(3 * 86400e3) })) === 'No new data for 3d, and no Slurm report on how it ended.');
   const data = m.newRunData();
   m.ingestRows(data, [
     { id: 1, step: 10, timestamp: iso(50e3), metrics: JSON.stringify({ 'train/loss': 1, '_event/attempt': 1, 'monitor/produced_unix': 5, 'eval/final': 3 }) },
@@ -138,7 +142,11 @@ def main():
             assert page.locator('.list-metric').text_content() == 'rel_l2' and page.locator('.row-prog').count() == 4
             assert 'PROGRESS' in page.locator('.d-stats').text_content() and 'VAL/REL_L2' in page.locator('.d-stats').text_content()
             page.wait_for_function("() => document.querySelector('.d-stats').textContent.includes('ETA')", timeout=15000)
-            assert page.locator('.row .chip').all_text_contents() == ['QUEUE', 'TIMEOUT', 'DONE']
+            assert page.locator('.row .chip').all_text_contents() == ['QUEUED', 'TIMEOUT', 'DONE']
+            # Every known state has a coloured edge mark; every chip explains itself on hover.
+            assert page.locator('.row .tx-bar:not(.tx-quiet)').count() == 5
+            assert page.locator('.row .chip-queue').evaluate("el => getComputedStyle(el).backgroundColor") != page.locator('.row .chip-done').evaluate("el => getComputedStyle(el).backgroundColor")
+            assert page.locator('.row .chip-fail').get_attribute('title') == 'Slurm ended this job: time limit reached.'
             assert page.get_by_text('FOLLOWING THE LATEST RUN').count() == 1
             # The theme button names the active mode: AUTO (system) → LIGHT → DARK → AUTO.
             labels = [page.locator('#theme').text_content()]

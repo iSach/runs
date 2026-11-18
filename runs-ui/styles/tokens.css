@@ -25,6 +25,10 @@
   --unk: #004488;   --unkOn: #FFFFFF;
   --fail: #BB5566;  --failOn: #FFFFFF;
   --sel: #117733;   --selOn: #FFFFFF;
+  /* live view: one hue per run status (Tol; kept apart under deutan/protan/tritan simulation) */
+  --live: #004488;  --liveOn: #FFFFFF;
+  --done: #44AA99;  --doneOn: #000000;
+  --queue: #994F88; --queueOn: #FFFFFF;
 
   /* data */
   --spark: #222222; --train: #9A9A9A; --trainRaw: #D9D9D9; --val: #004488;
@@ -42,6 +46,9 @@
     --unk: #C792EA;   --unkOn: #000000;
     --fail: #FF6B61;  --failOn: #000000;
     --sel: #4FC3F7;   --selOn: #000000;
+    --live: #5577EE;  --liveOn: #000000;
+    --done: #44AA99;  --doneOn: #000000;
+    --queue: #AA4499; --queueOn: #FFFFFF;
     --spark: #D0D0CA; --train: #7E8285; --trainRaw: #33383C; --val: #7FB2FF;
     --series-0: #E4E4DE; --series-1: #7FB2FF; --series-2: #FF8A80; --series-3: #FFD54F;
   }
@@ -56,6 +63,9 @@
   --unk: #C792EA;   --unkOn: #000000;
   --fail: #FF6B61;  --failOn: #000000;
   --sel: #4FC3F7;   --selOn: #000000;
+  --live: #5577EE;  --liveOn: #000000;
+  --done: #44AA99;  --doneOn: #000000;
+  --queue: #AA4499; --queueOn: #FFFFFF;
   --spark: #D0D0CA; --train: #7E8285; --trainRaw: #33383C; --val: #7FB2FF;
   --series-0: #E4E4DE; --series-1: #7FB2FF; --series-2: #FF8A80; --series-3: #FFD54F;
 }

@@ -58,11 +58,25 @@ export function runStatus(run, now = Date.now(), sched = null, options = {}) {
   const schedFresh = sched?.observedAt != null && now - sched.observedAt <= (options.schedulerMinutes ?? 15) * 60000;
   if (observed && TERMINAL.has(observed)) return { state: observed === 'COMPLETED' ? 'done' : 'fail', code: CODE[observed] || observed, live: false, scheduler: observed };
   if (observed && schedFresh) {
-    if (observed === 'PENDING' || observed === 'CONFIGURING') return { state: 'queue', code: 'QUEUE', live: false, scheduler: observed };
+    if (observed === 'PENDING' || observed === 'CONFIGURING') return { state: 'queue', code: 'QUEUED', live: false, scheduler: observed };
     if (observed === 'RUNNING' || observed === 'COMPLETING') return fresh ? { state: 'run', code: 'LIVE', live: true, scheduler: observed } : { state: 'stale', code: 'STALE', live: true, scheduler: observed };
   }
   if (fresh) return { state: 'run', code: 'LIVE', live: true, scheduler: null };
   return { state: 'quiet', code: lastAt === null ? 'NO DATA' : '', live: false, scheduler: null };
+}
+
+const ENDING = { FAILED: 'it failed', TIMEOUT: 'time limit reached', OUT_OF_MEMORY: 'out of memory', CANCELLED: 'cancelled', NODE_FAIL: 'node failure', PREEMPTED: 'preempted' };
+/** One plain sentence saying what a run's status means (hover text and the detail view). */
+export function statusText(status, run, now = Date.now()) {
+  const age = time(run.lastAt) === null ? null : ageShort(run.lastAt, now);
+  switch (status.state) {
+    case 'run': return `Running: new data ${age} ago.`;
+    case 'stale': return age ? `Slurm says this job is running, but no data has arrived for ${age}.` : 'Slurm says this job is running, but no data has arrived yet.';
+    case 'fail': return `Slurm ended this job: ${ENDING[status.scheduler] || status.scheduler.toLowerCase().replaceAll('_', ' ')}.`;
+    case 'done': return 'Slurm reports this job completed.';
+    case 'queue': return 'Waiting in the Slurm queue.';
+    default: return age ? `No new data for ${age}, and no Slurm report on how it ended.` : 'No data received yet.';
+  }
 }
 
 /** Merge an incremental per-run aggregate (rows with id > cursor) into the run list. */

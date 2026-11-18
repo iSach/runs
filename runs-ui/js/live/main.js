@@ -7,7 +7,7 @@ import { formatStep, formatValue } from '../format.js';
 import { createData } from './data.js';
 import { mountTile } from './chart.js';
 import { dropSnapshot, readSnapshot, writeSnapshot } from './cache.js';
-import { ageShort, configText, displayName, duration, flattenConfig, ingestRows, formatMetric, ingestSystem, latestScheduler, mergeAggregate, metricGroups, newRunData, newSystemData, runStatus, seriesPoints, shortKey, slurmOf, systemSummary, SYSTEM_BUCKETS, SYSTEM_FRESH_MS, time, valueLayout, dayLabel, openSince, primaryMetric, progressOf, recordAt } from './model.js';
+import { ageShort, configText, displayName, duration, flattenConfig, ingestRows, formatMetric, ingestSystem, latestScheduler, mergeAggregate, metricGroups, newRunData, newSystemData, runStatus, statusText, seriesPoints, shortKey, slurmOf, systemSummary, SYSTEM_BUCKETS, SYSTEM_FRESH_MS, time, valueLayout, dayLabel, openSince, primaryMetric, progressOf, recordAt } from './model.js';
 
 const MAX_PICKS = 4;
 const demo = new URLSearchParams(location.search).get('demo') === '1';
@@ -268,10 +268,12 @@ function computeView() {
 const latestData = () => [...state.runs.values()].map((run) => run.lastAt).filter(Boolean).sort().at(-1) || null;
 const marker = (slot) => `<i class="mk mk-${slot}" aria-hidden="true"></i>`;
 const swatch = (slot) => `<span class="sw" aria-hidden="true"><svg viewBox="0 0 26 8" preserveAspectRatio="none"><path class="ls-${slot}" d="M0 4H26"/></svg><i class="mk mk-${slot}"></i></span>`;
-function chip(status) {
-  if (!status.code || status.state === 'run') return '';
-  const kind = { stale: 'stale', fail: 'fail', done: 'done', queue: 'queue', quiet: 'unk' }[status.state];
-  return `<span class="chip chip-${kind}">${e(status.code)}</span>`;
+// Every chip explains itself on hover. LIVE is only spelled out where no LIVE group header says it.
+function chip(status, run, live = false) {
+  const title = `title="${e(statusText(status, run, now()))}"`;
+  if (status.state === 'run') return live ? `<span class="chip chip-live" ${title}>LIVE</span>` : '';
+  if (!status.code) return '';
+  return `<span class="chip chip-${status.state}" ${title}>${e(status.code)}</span>`;
 }
 const rendered = new WeakMap();
 function setHtml(target, html, timed = false) {
@@ -331,8 +333,9 @@ function renderList(timed) {
     if (group === 'OLDER' && !older) return header;
     const selected = view.ids.includes(run.id), name = displayName(run), prog = progressOf(run, null, now());
     const metric = metricKey ? `<span class="row-num row-metric"${run.primary ? ` title="${e(`${run.primary.key} at step ${formatStep(run.primary.step)}`)}"` : ''}>${run.primary ? e(formatMetric(run.primary.key, run.primary.value)) : '—'}</span>` : '';
+    const tip = [run.name, statusText(status, run, now()), prog ? `${Math.floor(prog.fraction * 100)}% of ${formatStep(prog.total)} steps` : null].filter(Boolean).join('\n');
     return `${header}<div class="row row-${status.state}${selected ? ' row-sel' : ''}"><span class="tx tx-bar tx-${status.state}" aria-hidden="true"></span>`
-      + `<a class="row-link" data-run="${e(run.id)}" href="${link(state.project, [run.id])}" title="${e(run.name)}${prog ? ` · ${Math.floor(prog.fraction * 100)}% of ${formatStep(prog.total)} steps` : ''}"${selected && !view.multi ? ' aria-current="true"' : ''}><span class="row-main"><span class="row-name">${e(name)}</span>${chip(status)}</span>${metric}<span class="row-num">${formatStep(run.lastStep)}</span><span class="row-num">${ageShort(run.lastAt, now())}</span>${prog ? `<i class="row-prog" style="width:${(prog.fraction * 100).toFixed(1)}%" aria-hidden="true"></i>` : ''}</a>`
+      + `<a class="row-link" data-run="${e(run.id)}" href="${link(state.project, [run.id])}" title="${e(tip)}"${selected && !view.multi ? ' aria-current="true"' : ''}><span class="row-main"><span class="row-name">${e(name)}</span>${chip(status, run)}</span>${metric}<span class="row-num">${formatStep(run.lastStep)}</span><span class="row-num">${ageShort(run.lastAt, now())}</span>${prog ? `<i class="row-prog" style="width:${(prog.fraction * 100).toFixed(1)}%" aria-hidden="true"></i>` : ''}</a>`
       + `<button type="button" class="row-pick" data-pick="${e(run.id)}" aria-pressed="${selected}" aria-label="${selected ? 'Remove' : 'Add'} ${e(name)} ${selected ? 'from' : 'to'} the comparison"${!selected && full ? ' disabled' : ''}>${selected ? swatch(state.slots.get(run.id)) : '□'}</button></div>`;
   }).join('');
   if (!rows.length) html = !state.loadedRuns ? `<div class="loading tx-loading">${state.error ? 'CANNOT REACH THE SERVER' : 'SYNCING…'}</div>`
@@ -368,12 +371,12 @@ function renderHead(timed) {
       status.scheduler ? ['SCHEDULER', status.scheduler.replaceAll('_', ' ')] : null,
       ['ROWS', `${(run.rows || 0).toLocaleString('en-US')}${entry?.stride > 1 ? ` · history thinned 1/${entry.stride}` : ''}`],
     ].filter(Boolean);
-    html += `<div class="d-title">${status.state === 'quiet' ? '' : `<span class="tx tx-${status.state}" aria-hidden="true"></span>`}<h1>${e(displayName(run))}</h1>${status.state === 'run' ? '<span class="chip chip-inv">LIVE</span>' : chip(status)}${view.following === 'live' ? '<span class="t-label">FOLLOWING THE LATEST RUN</span>' : view.following ? `<span class="t-label">NOTHING RUNNING · LAST DATA ${e(ageShort(latestData(), now()))} AGO · ${view.following === 'curves' ? 'LATEST RUN WITH CURVES' : 'LATEST RUN'}</span>` : ''}</div>`
-      + `<div class="d-sub">${e(state.project)} / ${e(run.name)}</div><dl class="d-stats">${stats.map(([label, value]) => `<div><dt>${label}</dt><dd>${e(value)}</dd></div>`).join('')}</dl>`;
+    html += `<div class="d-title">${status.state === 'quiet' ? '' : `<span class="tx tx-${status.state}" aria-hidden="true"></span>`}<h1>${e(displayName(run))}</h1>${chip(status, run, true)}${view.following === 'live' ? '<span class="t-label">FOLLOWING THE LATEST RUN</span>' : view.following ? `<span class="t-label">NOTHING RUNNING · LAST DATA ${e(ageShort(latestData(), now()))} AGO · ${view.following === 'curves' ? 'LATEST RUN WITH CURVES' : 'LATEST RUN'}</span>` : ''}</div>`
+      + `${status.state === 'run' ? '' : `<p class="d-why">${e(statusText(status, run, now()))}</p>`}<div class="d-sub">${e(state.project)} / ${e(run.name)}</div><dl class="d-stats">${stats.map(([label, value]) => `<div><dt>${label}</dt><dd>${e(value)}</dd></div>`).join('')}</dl>`;
   } else {
     html += `<div class="d-title"><h1>${view.ids.length} RUNS</h1><span class="t-label">${e(state.project)}</span></div><div class="legend">${view.ids.map((id) => {
       const run = state.runs.get(id), status = view.status.get(id);
-      return `<div class="leg">${swatch(state.slots.get(id))}<span class="leg-main"><a class="leg-name" href="${link(state.project, [id])}" title="${e(run.name)}">${e(displayName(run))}</a>${status.state === 'run' ? '<span class="chip chip-inv">LIVE</span>' : chip(status)}</span><span class="leg-num leg-step">STEP ${formatStep(run.lastStep)}${progressOf(run, null) ? ` · ${Math.floor(progressOf(run, null).fraction * 100)}%` : ''}</span><span class="leg-num">${ageShort(run.lastAt, now())}</span><button type="button" data-pick="${e(id)}" aria-label="Remove ${e(displayName(run))} from the comparison">×</button></div>`;
+      return `<div class="leg">${swatch(state.slots.get(id))}<span class="leg-main"><a class="leg-name" href="${link(state.project, [id])}" title="${e(run.name)}">${e(displayName(run))}</a>${chip(status, run, true)}</span><span class="leg-num leg-step">STEP ${formatStep(run.lastStep)}${progressOf(run, null) ? ` · ${Math.floor(progressOf(run, null).fraction * 100)}%` : ''}</span><span class="leg-num">${ageShort(run.lastAt, now())}</span><button type="button" data-pick="${e(id)}" aria-label="Remove ${e(displayName(run))} from the comparison">×</button></div>`;
     }).join('')}</div>`;
   }
   setHtml(el.head, html, timed);
