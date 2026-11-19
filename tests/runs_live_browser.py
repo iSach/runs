@@ -36,9 +36,11 @@ def main():
                 browser = playwright.chromium.launch(executable_path=str(CHROME), headless=True, args=['--no-sandbox', '--disable-background-networking'])
             errors = []
 
-            def open_page(width, height, hash=''):
+            def open_page(width, height, hash='', me=None):
                 context = browser.new_context(viewport={'width': width, 'height': height}, is_mobile=width < 600, has_touch=width < 600)
                 page = context.new_page()
+                if me:  # stand in for the sign-in service's /auth/me
+                    page.route('**/auth/me', lambda route: route.fulfill(json=me))
                 page.on('pageerror', lambda error: errors.append(str(error)))
                 # A fake clock that still flows: page.clock.run_for(ms) skips ahead instead of waiting.
                 page.clock.install()
@@ -69,6 +71,8 @@ def main():
                 page.locator('#theme').click(); labels.append(page.locator('#theme').text_content())
             assert labels == ['AUTO', 'LIGHT', 'DARK', 'AUTO'], labels
             assert page.evaluate("document.documentElement.dataset.theme === undefined")
+            # No sign-in service here (or on the public demo): no account menu.
+            assert page.locator('#account').is_hidden()
             page.locator('.tile-plot').first.wait_for()
             # A small SYSTEM panel: one line per GPU, then CPU and RAM.
             page.locator('[data-group="@system"] .sys-row').nth(2).wait_for()
@@ -212,6 +216,22 @@ def main():
             page.keyboard.press('[')
             page.locator('#list .row').first.wait_for()
             page.context.close()
+
+            # Signed in: the header names the account; its menu leads to settings, People (admins) and sign out.
+            for me, items in (({'username': 'sach', 'display_name': 'Sacha', 'is_admin': True}, ['ACCOUNT', 'ADMIN', 'SIGN OUT']),
+                              ({'username': 'alice', 'display_name': 'Alice', 'is_admin': False}, ['ACCOUNT', 'SIGN OUT'])):
+                signed = open_page(390, 844, me=me)
+                summary = signed.locator('#account summary')
+                summary.wait_for()
+                assert summary.text_content() == me['username'].upper()
+                summary.click()
+                assert [t.strip() for t in signed.locator('.account-menu :is(a, button):visible').all_text_contents()] == items
+                assert signed.locator('.account-menu form').get_attribute('action') == '/auth/logout'
+                box = signed.locator('.account-menu').bounding_box()
+                assert box['x'] >= 0 and box['x'] + box['width'] <= 390, box
+                signed.keyboard.press('Escape')
+                assert not signed.locator('#account').evaluate('el => el.open')
+                signed.context.close()
 
             # Phone: the list first, one tap to a run, a way back, and nothing wider than the screen.
             page = open_page(390, 844)

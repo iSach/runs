@@ -37,9 +37,14 @@ def main():
     running = subprocess.check_output(['sudo', '-n', 'docker', 'compose', '-f', str(COMPOSE), 'ps', '--status', 'running', '--services'], cwd=ROOT, text=True, timeout=30).splitlines()
     if not {'authelia', 'redis'}.issubset(running):
         raise RuntimeError('staging authentication is not fully running; refusing to alter its state')
+    signin_active = not subprocess.run(['systemctl', '--user', 'is-active', '--quiet', 'runs-auth-staging.service']).returncode
     stopped_auth = False
     stopped_tracker = False
+    stopped_signin = False
     try:
+        if signin_active:
+            stopped_signin = True
+            run('systemctl', '--user', 'stop', 'runs-auth-staging.service')
         stopped_auth = True
         run('sudo', '-n', 'docker', 'compose', '-f', str(COMPOSE), 'stop', 'authelia', 'redis')
         stopped_tracker = True
@@ -56,8 +61,12 @@ def main():
             if stopped_tracker:
                 run('systemctl', '--user', 'start', 'trackio-staging.service')
         finally:
-            if stopped_auth:
-                run('sudo', '-n', 'docker', 'compose', '-f', str(COMPOSE), 'start', 'redis', 'authelia')
+            try:
+                if stopped_auth:
+                    run('sudo', '-n', 'docker', 'compose', '-f', str(COMPOSE), 'start', 'redis', 'authelia')
+            finally:
+                if stopped_signin:
+                    run('systemctl', '--user', 'start', 'runs-auth-staging.service')
     # Keep seven newest copies plus one older copy per week for four weeks.
     pattern = re.compile(r'^staging-(\d{8})T\d{6}Z\.tar\.gz$')
     archives = sorted((p for p in BACKUPS.iterdir() if p.is_file() and not p.is_symlink() and pattern.fullmatch(p.name)), reverse=True)

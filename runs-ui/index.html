@@ -6,12 +6,13 @@
   <title>Runs</title>
   <link rel="stylesheet" href="./styles/tokens.css">
   <link rel="stylesheet" href="./styles/live.css">
+  <link rel="stylesheet" href="./styles/account.css">
 </head>
 <body>
   <div class="app">
     <aside class="side" aria-label="Runs">
       <header class="side-head">
-        <div class="side-top"><strong class="t-title">RUNS</strong><span id="sync" class="sync" aria-live="polite">SYNCING…</span><button type="button" id="theme" class="theme-btn">AUTO</button><button type="button" class="side-hide" data-action="side" aria-label="Hide the run list" title="Hide the run list ([)">‹</button></div>
+        <div class="side-top"><strong class="t-title">RUNS</strong><span id="sync" class="sync" aria-live="polite">SYNCING…</span><button type="button" id="theme" class="theme-btn">AUTO</button><details id="account" class="account" hidden><summary>ACCOUNT</summary><div class="account-menu"><a href="/auth/account">ACCOUNT</a><a href="/auth/admin" data-admin hidden>ADMIN</a><form method="post" action="/auth/logout"><button type="submit">SIGN OUT</button></form></div></details><button type="button" class="side-hide" data-action="side" aria-label="Hide the run list" title="Hide the run list ([)">‹</button></div>
         <label class="field"><span class="t-label">PROJECT</span><select id="project" aria-label="Project"></select></label>
         <label class="field search"><span aria-hidden="true">/</span><input id="search" type="search" placeholder="Search runs" aria-label="Search runs" autocomplete="off"></label>
       </header>
@@ -38,5 +39,6 @@
   <dialog id="zoom" class="zoom" aria-label="Enlarged chart" autofocus><div class="dialog-head"><strong id="zoom-title"></strong><button type="button" data-close>CLOSE ×</button></div><div id="zoom-tile"></div></dialog>
   <dialog id="viewer" class="viewer" aria-label="Enlarged media" autofocus><div class="dialog-head"><strong id="viewer-title"></strong><button type="button" data-close>CLOSE ×</button></div><img id="viewer-img" alt=""></dialog>
   <script type="module" src="./js/live/main.js"></script>
+  <script type="module" src="./js/live/account.js"></script>
 </body>
 </html>

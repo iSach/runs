@@ -4,22 +4,24 @@ This is an operational **staging** service. Do not point valuable research runs 
 
 ## Access
 
-- Browser: `https://runs.isach.be`. Authelia is at `https://auth.runs.isach.be`. The initial username and password are in the owner-only `data/staging/secrets/browser-bootstrap` file. Register a passkey through the portal's WebAuthn settings; the one-time verification code is written to the owner-only `data/staging/authelia/notifications.txt`. Do not paste either into chat or logs. Registration and login were tested with a virtual passkey; Sacha's real iCloud passkey enrollment is pending.
+- Browser: `https://runs.isach.be`. Accounts are invite-only (`auth/runs_auth.py`, see `auth/README.md`). The admin is `sach`. The account menu in the run list header leads to Account (`/auth/account`: passkeys, password, email) and Admin (`/auth/admin`: email invitations, reset links, disabling people). Links are emailed from `runs@isach.be` through the same Resend SMTP account as corpus; the settings are in the owner-only `data/staging/secrets/smtp.env`. Passkeys (including iCloud Keychain ones) and passwords both sign in. The admin password was set to a temporary value on 2026-11-19; replace it after adding a passkey. Passkey sign-in was tested with a virtual authenticator; a real iPhone passkey is pending.
 - The browser address opens the Runs live view (`runs-ui/`, served by Trackio through `TRACKIO_FRONTEND_DIR`); the earlier monitor is at `/classic.html`. See `docs/runs-ui/IMPLEMENTATION.md`.
-- SDK: `https://ingest.runs.isach.be`. The owner-only staging token is in `data/staging/secrets/write-token`. The machine credential grants read and write access. Browser requests go through Authelia and only selected read APIs and safe methods reach Trackio. Neither internal service port is public.
-- Authentication uses Authelia 4.39.28 and Redis 8.2.11 pinned by digest in `auth/compose.staging.yml`. Browser sessions are configured for 30 days; a virtual-passkey session survived an Authelia restart in a local test.
+- SDK: `https://ingest.runs.isach.be`. The owner-only staging token is in `data/staging/secrets/write-token`. The machine credential grants read and write access. Browser requests need a signed-in session and only selected read APIs and safe methods reach Trackio. Neither internal service port is public.
+- Browser sign-in runs as `runs-auth-staging.service`; users, passkeys, sessions and pending invitations are in the owner-only `data/staging/auth/auth.sqlite3`. Sessions last 30 days of use and survive a restart. To reset the admin password: `.venv/bin/python auth/runs_auth.py add-admin --db data/staging/auth/auth.sqlite3 sach`.
+- Authelia 4.39.28 and Redis 8.2.11 (`auth/compose.staging.yml`) were the previous single-user sign-in. Caddy no longer routes to them since 2026-11-19, but the containers still run until they are retired.
+
 
 ## Status and restart
 
 Run as `sach` on `ebisu`:
 
 ```sh
-systemctl --user status trackio-staging.service machine-auth-staging.service
+systemctl --user status trackio-staging.service runs-auth-staging.service machine-auth-staging.service
 sudo docker compose -f /home/sach/track/auth/compose.staging.yml ps
 systemctl --user restart trackio-staging.service
 ```
 
-Trackio listens on `127.0.0.1:17860`, Authelia on `127.0.0.1:19091`, and the machine checker on `127.0.0.1:19092`. Access logs are disabled for Trackio; never include the token in a URL, job script, output, or diagnostics. The Caddy staging block is marked in `/etc/caddy/Caddyfile`; the previous file was saved as `/etc/caddy/Caddyfile.before-trackio-20261102T180634Z`. Validate a changed Caddy file before a reload and check existing websites afterward.
+Trackio listens on `127.0.0.1:17860`, browser sign-in on `127.0.0.1:19093`, and the machine checker on `127.0.0.1:19092`. Access logs are disabled for Trackio; never include the token in a URL, job script, output, or diagnostics. The Caddy staging block is marked in `/etc/caddy/Caddyfile`; the file before the switch to invite-only accounts was saved as `/etc/caddy/Caddyfile.before-runs-accounts-20261119T020210Z`. Validate a changed Caddy file before a reload and check existing websites afterward.
 
 `data/staging/deployment-manifest.json` records the clean local Git revision, frontend hashes, Python packages and pinned container digests for this staging deployment. After an intentional update and local commit, regenerate it with `.venv/bin/python scripts/write_deployment_manifest.py` and create a new backup.
 

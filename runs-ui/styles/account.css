@@ -1,0 +1,23 @@
+/* Account menu in the run list header (js/live/account.js). */
+.account { position: relative; flex: none; }
+.account > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; min-height: 26px; box-sizing: border-box;
+  padding: 0 8px; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border: 1px solid var(--rule); background: var(--panel2); font-size: 9px; letter-spacing: .08em; font-weight: 700;
+}
+.account > summary::-webkit-details-marker { display: none; }
+.account > summary::after { content: "▾"; margin-left: 4px; }
+.account > summary:hover, .account[open] > summary { border-color: var(--frame); }
+.account-menu {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 170px;
+  display: flex; flex-direction: column; background: var(--panel2); border: 1px solid var(--frame);
+}
+.account-menu a, .account-menu button {
+  display: block; width: 100%; box-sizing: border-box; text-align: left; padding: 9px 10px; min-height: 0;
+  border: 0; border-bottom: 1px solid var(--rule2); background: none; font-size: 10px; letter-spacing: .08em;
+  font-weight: 700; text-decoration: none;
+}
+.account-menu a:hover, .account-menu button:hover { background: var(--group); }
+.account-menu form { margin: 0; }
+.account-menu form button { border-bottom: 0; }
+.account-menu [hidden] { display: none; }

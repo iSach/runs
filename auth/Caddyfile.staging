@@ -1,12 +1,14 @@
 # Isolated synthetic staging routes. Production research data is not enabled.
-auth.runs.isach.be {
-	reverse_proxy 127.0.0.1:19091
-}
-
 runs.isach.be {
 	route {
-		forward_auth 127.0.0.1:19091 {
-			uri /api/authz/forward-auth
+		# Sign-in pages and passkey endpoints (auth/runs_auth.py). Public, so
+		# they come before the check below.
+		handle /auth/* {
+			reverse_proxy 127.0.0.1:19093
+		}
+		forward_auth 127.0.0.1:19093 {
+			uri /auth/verify
+			copy_headers Remote-User
 		}
 		@read_api {
 			method POST

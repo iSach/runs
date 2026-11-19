@@ -1,0 +1,65 @@
+/* Sign-in pages. Same palette and font as runs-ui/styles/tokens.css (Ledger). */
+:root {
+  --font: "Berkeley Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --ground: #EEEEEE; --panel: #F7F7F7; --rule: #D5D5D5; --frame: #111111;
+  --ink: #111111; --mute: #4A4A4A; --inv: #111111; --invOn: #FFFFFF;
+  --fail: #BB5566; --ok: #117733; --sel: #117733;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #0E1012; --panel: #15181B; --rule: #2C3135; --frame: #5C6166;
+    --ink: #E4E4DE; --mute: #A2A6A3; --inv: #E4E4DE; --invOn: #0E1012;
+    --fail: #FF6B61; --ok: #44AA99; --sel: #4FC3F7;
+  }
+}
+html { color-scheme: light dark; }
+body {
+  margin: 0; background: var(--ground); color: var(--ink);
+  font-family: var(--font); font-size: 14px; line-height: 1.45;
+  font-variant-ligatures: none; -webkit-text-size-adjust: 100%;
+}
+main { max-width: 34rem; margin: 0 auto; padding: 24px 16px 48px; }
+/* Site name above a plain page title: neither looks like a link or a tab. */
+.brand { margin: 0 0 4px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+h1 { font-size: 20px; margin: 0 0 20px; }
+h2 { font-size: 12px; margin: 0 0 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+a { color: inherit; }
+section, form.stack { background: var(--panel); border: 1px solid var(--rule); padding: 16px; margin: 0 0 16px; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--mute); }
+input {
+  font: inherit; font-size: 16px; /* 16px stops iOS zooming on focus */
+  color: var(--ink); background: var(--ground); border: 1px solid var(--frame);
+  border-radius: 0; padding: 8px 10px; min-width: 0;
+}
+button {
+  font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--frame);
+  border-radius: 0; padding: 9px 14px; cursor: pointer; min-height: 40px;
+}
+button.primary { background: var(--inv); color: var(--invOn); border-color: var(--inv); width: 100%; font-weight: 700; }
+button.quiet { min-height: 32px; padding: 4px 10px; font-size: 12px; }
+button:disabled { opacity: .5; cursor: progress; }
+:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; }
+.hint { color: var(--mute); font-size: 12px; margin: 8px 0 0; }
+.or { color: var(--mute); font-size: 12px; margin: 0; text-transform: uppercase; letter-spacing: .06em; }
+.error { color: var(--fail); font-weight: 700; }
+.ok { color: var(--ok); font-weight: 700; }
+.list { list-style: none; margin: 0 0 12px; padding: 0; }
+.list li { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--rule); flex-wrap: wrap; }
+.list li > span { flex: 1 1 14rem; min-width: 0; }
+.list form { margin: 0; }
+section form.stack { border: 0; padding: 0; margin: 16px 0 0; background: none; }
+input.link { width: 100%; box-sizing: border-box; font-size: 12px; margin-top: 4px; }
+section .hint + button { margin-top: 12px; }
+
+/* Signed-in pages: a row of real links, the current one bold. */
+.nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 0 0 20px; font-size: 13px; }
+.nav a { color: var(--mute); }
+.nav a[aria-current] { color: var(--ink); font-weight: 700; text-decoration: none; }
+.nav form { margin: 0 0 0 auto; }
+button.link { border: 0; padding: 0; min-height: 0; background: none; color: var(--mute); text-decoration: underline; font-size: 13px; }
+.list small { color: var(--mute); }
+.result { border-color: var(--ok); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+a.button { display: inline-flex; align-items: center; padding: 9px 14px; min-height: 40px; box-sizing: border-box;
+  border: 1px solid var(--frame); text-decoration: none; }
