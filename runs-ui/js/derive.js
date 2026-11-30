@@ -38,7 +38,10 @@ export function deriveRun({ jobId = null, scheduler = null, previousTerminal = n
   // Local jobs have no cluster signal; do not let a missing heartbeat hide them.
   if (!jobId) return { ...result, state: progressFresh ? 'run' : 'unk', code: progressFresh ? 'RUN' : 'QUIET' };
   if (!schedulerFresh) return { ...result, state: 'unk', code: 'NO DATA' };
-  if (observed === 'PENDING' || observed === 'CONFIGURING') return { ...result, state: 'queue', code: 'QUEUE' };
+  if (observed === 'PENDING' || observed === 'CONFIGURING') {
+    if (progressFresh && lastAt > schedulerStateAt) return { ...result, state: 'run', code: 'RUN' };
+    return { ...result, state: 'queue', code: 'QUEUE' };
+  }
   if (observed === 'RUNNING' || observed === 'COMPLETING') return { ...result, state: progressFresh ? 'run' : 'stale', code: progressFresh ? 'RUN' : 'STALE' };
   if (!observed) return { ...result, state: 'unk', code: 'NO JOB' };
   return { ...result, state: 'unk', code: observed.replaceAll('_', ' ') };

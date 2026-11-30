@@ -209,7 +209,17 @@ def upload_media(directory, url, token, *, after_send=None):
             canonical = ''.join(c for c in header['project'] if c.isalnum() or c in '-_') or 'default'
             relative = f'{canonical}/{header["name"]}/{record["step"]}/{record["asset"]}'
 
+            hash_supported = True
             def confirmed_bytes():
+                nonlocal hash_supported
+                if hash_supported:
+                    check = client.get(url+'/api/runs/v1/media-hash', params={'path': relative}, headers=headers)
+                    if check.status_code in (404, 405) or (check.is_success and 'application/json' not in check.headers.get('content-type', '')):
+                        hash_supported = False
+                    else:
+                        check.raise_for_status()
+                        result = check.json()
+                        return result.get('exists') and (result.get('size'), result.get('sha256')) == (record['size_bytes'], record['sha256'])
                 with client.stream('GET', url+'/file', params={'path': root+'/'+relative}, headers=headers) as response:
                     if response.status_code == 404:
                         return False

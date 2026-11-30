@@ -11,6 +11,7 @@ check('name strips cluster-job prefix', m.displayName(run()) === 'exp');
 check('name kept without metadata', m.displayName({ name: 'plain', config: {} }) === 'plain');
 check('ages', m.ageShort(iso(12e3), now) === '12s' && m.ageShort(iso(5 * 60e3), now) === '5m' && m.ageShort(iso(3 * 3600e3 + 5 * 60e3), now) === '3h05m' && m.ageShort(iso(2 * 86400e3), now) === '2d');
 check('fresh data is live', m.runStatus(run(), now).state === 'run');
+check('replayed old data is stale by producer time', m.runStatus(run({ firstProducedAt: now - 7_200_000, lastProducedAt: now - 3_600_000 }), now).state === 'quiet');
 const silent = m.runStatus(run({ lastAt: iso(2 * 86400e3) }), now);
 check('silence is quiet, never failure', silent.state === 'quiet' && !silent.live && silent.code === '');
 const sched = (state, ageMs = 60e3) => ({ row: { 'job/77/state': state }, observedAt: now - ageMs });
@@ -19,6 +20,15 @@ check('scheduler completion', m.runStatus(run({ lastAt: iso(86400e3) }), now, sc
 check('running without data is stale', m.runStatus(run({ lastAt: iso(3 * 3600e3) }), now, sched(2)).state === 'stale');
 check('old running observation is ignored', m.runStatus(run({ lastAt: iso(3 * 3600e3) }), now, sched(2, 3600e3)).state === 'quiet');
 check('pending is queued', m.runStatus(run({ lastAt: null, rows: 0 }), now, sched(1)).state === 'queue');
+test('fresh metrics after a queue observation make the run live until a later requeue', () => {
+  for (const state of [1, 11]) {
+    const status = m.runStatus(run(), now, sched(state));
+    assert.equal(status.state, 'run');
+    assert.equal(status.live, true);
+    assert.equal(status.code, 'LIVE');
+    assert.equal(m.runStatus(run(), now, sched(state, 10e3)).state, 'queue');
+  }
+});
 const said = (r, s) => m.statusText(m.runStatus(r, now, s), r, now);
 check('stale is explained with its age', said(run({ lastAt: iso(2 * 3600e3) }), sched(2)) === 'Slurm says this job is running, but no data has arrived for 2h.');
 check('endings are explained in words', said(run(), sched(6)) === 'Slurm ended this job: out of memory.');
@@ -41,7 +51,11 @@ m.ingestRows(data, [
 const loss = m.seriesPoints(data.series.get('train/loss'));
 check('resume keeps the newest value per step, in step order', JSON.stringify(loss.map((p) => [p.step, p.value])) === '[[10,0.9],[20,0.5]]');
 check('internal and non-finite values are skipped', !data.series.has('_event/attempt') && !data.series.has('monitor/produced_unix') && data.series.get('lr').points.length === 1);
-check('media is collected once', data.media.length === 1 && data.media[0].field === 'plots/state' && data.lastId === 4);
+const lossRevision = data.series.get('train/loss').revision;
+m.ingestRows(data, [{ id: 5, step: 10, timestamp: iso(15e3), metrics: { 'train/loss': 0.8 } }]);
+check('older corrections bump the series revision and keep the latest step', data.series.get('train/loss').revision > lossRevision
+  && m.seriesPoints(data.series.get('train/loss')).at(-1).value === 0.5);
+check('media is collected once', data.media.length === 1 && data.media[0].field === 'plots/state' && data.lastId === 5);
 m.ingestRows(data, [{ id: 3, step: 20, timestamp: iso(30e3), metrics: { 'plots/state': { _type: 'trackio.image', file_path: 'p/r/20/a.png' } } }]);
 const groups = m.metricGroups([data]);
 check('single values are tabled, curves charted', JSON.stringify(groups.map((g) => [g.name, g.charts, g.values])) === '[["train",["train/loss"],[]],["eval",[],["eval/final"]],["general",[],["lr"]]]');

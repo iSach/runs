@@ -36,6 +36,7 @@ from email.utils import parseaddr
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
+from anyio import CapacityLimiter, to_thread
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -299,6 +300,7 @@ def build_app(db_path, origin, mailer=None):
     rp_id = parts.hostname
     secure = parts.scheme == 'https'
     lockout = Lockout()
+    password_workers = CapacityLimiter(2)
 
     def db():
         return closing(connect(db_path))
@@ -422,7 +424,7 @@ def build_app(db_path, origin, mailer=None):
     # ------------------------------------------------ forward auth
 
     async def verify(request):
-        user = current_user(request)
+        user = await run_in_threadpool(current_user, request)
         if user:
             return Response(status_code=200, headers={'Remote-User': user['username'], 'Cache-Control': 'no-store'})
         method = request.headers.get('x-forwarded-method', 'GET')
@@ -474,10 +476,15 @@ def build_app(db_path, origin, mailer=None):
         with db() as conn:
             row = conn.execute('SELECT username, password_hash, disabled FROM users WHERE username = ? '
                                'OR (email IS NOT NULL AND email = ? COLLATE NOCASE)', (username, username)).fetchone()
-        if not row or not check_password(password, row['password_hash']):
+        if not row or not await to_thread.run_sync(check_password, password, row['password_hash'], limiter=password_workers):
             lockout.fail(*keys)
             return login_page(request, 'Wrong username or password.', 401, username)
-        if row['disabled']:
+        # Recheck after hashing in case an admin reset or disabled the account.
+        with db() as conn:
+            current = conn.execute('SELECT password_hash, disabled FROM users WHERE username = ?', (row['username'],)).fetchone()
+        if current is None or current['password_hash'] != row['password_hash']:
+            return login_page(request, 'Wrong username or password.', 401, username)
+        if current['disabled']:
             return login_page(request, 'This account is disabled. Ask the admin.', 403, username)
         return start_session(RedirectResponse(safe_next(str(form.get('next', '/'))), 303), row['username'])
 
@@ -602,7 +609,7 @@ def build_app(db_path, origin, mailer=None):
     async def invite_password(request):
         data = await json_body(request)
         password = str(data.get('password') or '')
-        try:
+        def finish():
             with db() as conn:
                 conn.execute('BEGIN IMMEDIATE')
                 try:
@@ -614,9 +621,11 @@ def build_app(db_path, origin, mailer=None):
                 except BaseException:
                     conn.execute('ROLLBACK')
                     raise
+            return start_session(JSONResponse({'next': '/'}), link['username'])
+        try:
+            return await to_thread.run_sync(finish, limiter=password_workers)
         except Refused as error:
             return refusal(error)
-        return start_session(JSONResponse({'next': '/'}), link['username'])
 
     async def invite_passkey_options(request):
         data = await json_body(request)
@@ -742,15 +751,19 @@ def build_app(db_path, origin, mailer=None):
         if user['password_hash']:
             if lockout.blocked(*keys):
                 return account_page(user, error='Too many wrong passwords. Wait 15 minutes.', status=429)
-            if not check_password(str(form.get('current', '')), user['password_hash']):
+            if not await to_thread.run_sync(check_password, str(form.get('current', '')), user['password_hash'], limiter=password_workers):
                 lockout.fail(*keys)
                 return account_page(user, error='The current password is wrong.', status=400)
         if not MIN_PASSWORD <= len(password) <= 1000:
             return account_page(user, error=f'Use a password with at least {MIN_PASSWORD} characters.', status=400)
         if password != str(form.get('confirm', '')):
             return account_page(user, error='The new passwords do not match.', status=400)
+        new_hash = await to_thread.run_sync(hash_password, password, limiter=password_workers)
         with db() as conn:
-            conn.execute('UPDATE users SET password_hash = ? WHERE username = ?', (hash_password(password), user['username']))
+            updated = conn.execute('UPDATE users SET password_hash = ? WHERE username = ? AND password_hash IS ? AND disabled = 0',
+                                   (new_hash, user['username'], user['password_hash']))
+            if not updated.rowcount:
+                return account_page(user, error='Your sign-in changed. Sign in again.', status=409)
             conn.execute('DELETE FROM sessions WHERE username = ? AND token_hash != ?',
                          (user['username'], digest(request.cookies.get(COOKIE))))
         return RedirectResponse('/auth/account?done=password', 303)
@@ -764,7 +777,7 @@ def build_app(db_path, origin, mailer=None):
         if user['password_hash']:
             if lockout.blocked(*keys):
                 return account_page(user, error='Too many wrong passwords. Wait 15 minutes.', status=429)
-            if not check_password(str(form.get('current', '')), user['password_hash']):
+            if not await to_thread.run_sync(check_password, str(form.get('current', '')), user['password_hash'], limiter=password_workers):
                 lockout.fail(*keys)
                 return account_page(user, error='The current password is wrong.', status=400)
         try:
@@ -775,7 +788,10 @@ def build_app(db_path, origin, mailer=None):
             if conn.execute('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE AND username != ?',
                             (address, user['username'])).fetchone():
                 return account_page(user, error=f'{address} already belongs to another account.', status=400)
-            conn.execute('UPDATE users SET email = ? WHERE username = ?', (address, user['username']))
+            updated = conn.execute('UPDATE users SET email = ? WHERE username = ? AND password_hash IS ? AND disabled = 0',
+                                   (address, user['username'], user['password_hash']))
+            if not updated.rowcount:
+                return account_page(user, error='Your sign-in changed. Sign in again.', status=409)
         return RedirectResponse('/auth/account?done=email', 303)
 
     async def send_link(link, sender, send=True):

@@ -35,7 +35,7 @@
 const allowed = new Set([
   'get_all_projects', 'get_runs_for_project', 'get_run_configs',
   'get_run_summary', 'get_metrics_for_run', 'get_metric_values',
-  'get_logs', 'get_alerts', 'get_project_summary', 'get_system_logs', 'get_system_logs_batch', 'get_system_metrics_for_run', 'get_settings', 'query_project',
+  'get_logs', 'get_logs_batch', 'get_alerts', 'get_project_summary', 'get_system_logs', 'get_system_logs_batch', 'get_system_metrics_for_run', 'get_settings', 'query_project',
 ]);
 
 export function createApi({ demo = false, fetchImpl = globalThis.fetch, fixtureUrl = './fixtures/demo.json', apiBase = './api/' } = {}) {
@@ -73,6 +73,7 @@ export function createApi({ demo = false, fetchImpl = globalThis.fetch, fixtureU
     getMetricValues: (project, run, metric_name, run_id, max_points) =>
       call('get_metric_values', { project, run, metric_name, run_id, max_points }),
     getLogs: (project, run, run_id, scalar_only = false) => call('get_logs', { project, run, run_id, scalar_only }),
+    getLogsBatch: (project, runs) => call('get_logs_batch', { project, runs: runs.map((r) => ({ run: r.name, run_id: r.id })), scalar_only: true }),
     getSettings: () => call('get_settings'),
     // Sparse previews can disappear from get_logs' 3000-point sample. Query
     // only their metadata, bounded to the newest 200 events for this exact ID.
@@ -96,6 +97,7 @@ function demoCall(data, name, params) {
     case 'get_run_configs': return Object.fromEntries(records.map((r) => [r.id, r.config]));
     case 'get_metrics_for_run': return metricNames;
     case 'get_logs': return params.scalar_only ? logs.map((row) => Object.fromEntries(Object.entries(row).filter(([key,value]) => ['step','timestamp'].includes(key) || Number.isFinite(value)))) : logs;
+    case 'get_logs_batch': return params.runs.map((run) => ({ ...run, logs: demoCall(data, 'get_logs', { ...run, project: params.project, scalar_only: true }) }));
     case 'get_settings': return {media_dir:'/demo/media'};
     case 'query_project': return {rows:records.filter((r) => r.id === params.preview_run_id).flatMap((r) => r.logs).filter((row) => row._runs_preview || row._runs_media || Object.values(row).some((v) => ['trackio.image','trackio.video'].includes(v?._type))).map(({step,timestamp,...metrics}) => ({step,timestamp,metrics:JSON.stringify(metrics)})).reverse().slice(0,200)};
     case 'get_alerts': return [];

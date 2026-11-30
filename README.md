@@ -16,7 +16,7 @@ Runs shows the status of your Slurm training jobs on your phone. It is a small d
 
 - **Slurm status.** An observer reads `squeue` and `sacct` one time each minute. Each run gets one status: LIVE, QUEUED, STALE, DONE, FAILED, TIMEOUT, OOM, PREEMPTED or CANCELLED.
 - **Phone first.** The run list shows problems first. Drag on a chart to read the values. The last data opens from the cache, also when you are offline.
-- **Charts and media.** Each metric gets a chart. You can compare up to eight runs. Runs also shows images, videos, curves, and GPU and CPU use.
+- **Charts and media.** Each metric gets a chart. You can compare up to eight runs. On an installed Runs server, open an enlarged chart to export exact CSV. Runs also shows images, videos, curves, and GPU and CPU use.
 - **Small page.** The page is HTML, CSS and JavaScript, with no framework and no build step. The demo loads 17 requests and 80 KB. A public W&B workspace loads 690 requests and 7.3 MB (measured on 18 November 2026).
 - **Your data stays on your server.** Runs keeps the data in [Trackio](https://github.com/gradio-app/trackio), which keeps each project in one SQLite file.
 

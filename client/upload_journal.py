@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Experimental one-shot uploader for a scalar journal; not production ready."""
 import argparse
+from contextlib import nullcontext
 import fcntl
 import hashlib
 import json
@@ -51,7 +52,7 @@ def _checkpoint(path, attempt_id, offset):
         temp.unlink(missing_ok=True)
 
 
-def upload_once(directory, url, token, *, after_send=None):
+def upload_once(directory, url, token, *, after_send=None, client=None):
     directory = Path(directory)
     journal = directory / 'events.jsonl'
     checkpoint = directory / 'upload-checkpoint.json'
@@ -109,7 +110,25 @@ def upload_once(directory, url, token, *, after_send=None):
                 if end != position:
                     _checkpoint(checkpoint, attempt, end)
                 return 0
-            with httpx.Client(timeout=httpx.Timeout(5), trust_env=False) as client:
+            with (nullcontext(client) if client is not None else httpx.Client(timeout=httpx.Timeout(10), trust_env=False)) as session:
+                # The Runs server verifies the immutable config and event IDs
+                # and acknowledges the same transaction that stores them.
+                body = {'project': header['project'], 'run': header['name'], 'run_id': attempt,
+                        'config': config, 'events': [
+                            {key: entry[key] for key in ('log_id', 'step', 'metrics')} for entry in entries
+                        ]}
+                response = session.post(url + '/api/runs/v1/scalars',
+                                        headers={'X-Trackio-Write-Token': token}, json=body)
+                if response.status_code not in (404, 405):
+                    response.raise_for_status()
+                    if response.json().get('confirmed') != [entry['log_id'] for entry in entries]:
+                        raise RuntimeError('server did not commit the journal batch')
+                    if after_send:
+                        after_send()
+                    _checkpoint(checkpoint, attempt, end)
+                    return len(entries)
+                # Stock Trackio deployments continue to use individual checks.
+                client = session
                 version = client.get(url + '/version', headers={'X-Trackio-Write-Token': token})
                 version.raise_for_status()
                 if version.json().get('version') != '0.44.0':

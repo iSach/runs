@@ -15,7 +15,8 @@ MAX_RECORD_BYTES = 256 * 1024
 
 
 class ScalarJournal:
-    def __init__(self, directory, *, project, name, config, destination, logical_run_id=None, rank=None, max_bytes=100 * 1024 * 1024):
+    def __init__(self, directory, *, project, name, config, destination, logical_run_id=None,
+                 rank=None, max_bytes=100 * 1024 * 1024, sync_every=1):
         if rank is None:
             rank = int(os.environ.get('RANK', os.environ.get('SLURM_PROCID', '0')))
         self.enabled = rank == 0
@@ -25,6 +26,10 @@ class ScalarJournal:
         self.last_step = None
         self.directory = Path(directory)
         self.max_bytes = max_bytes
+        if type(sync_every) is not int or sync_every < 1:
+            raise ValueError('sync_every must be a positive integer')
+        self.sync_every = sync_every
+        self.unsynced = 0
         if not self.enabled:
             return
         if not isinstance(project, str) or not project or not isinstance(name, str) or not name:
@@ -42,13 +47,18 @@ class ScalarJournal:
         self.fd = os.open(self.directory / 'events.jsonl', os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_APPEND, 0o600)
         header = {'type': 'attempt', 'version': 1, 'project': project, 'name': name, 'destination': destination.rstrip('/'), 'logical_run_id': self.logical_run_id, 'attempt_id': self.attempt_id, 'config': config, 'created_unix': time.time()}
         try:
-            if not self._append(header):
+            if not self._append(header, flush=True):
                 raise OSError(self.error or 'could not write journal header')
+            directory_fd = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
         except Exception:
             self.close()
             raise
 
-    def _append(self, record):
+    def _append(self, record, *, flush=False):
         if not self.enabled or self.closed or self.error:
             return False
         try:
@@ -64,7 +74,10 @@ class ScalarJournal:
                 if not count:
                     raise OSError('short journal write')
                 view = view[count:]
-            os.fsync(self.fd)
+            self.unsynced += 1
+            if flush or self.unsynced >= self.sync_every:
+                os.fsync(self.fd)
+                self.unsynced = 0
             return True
         except OSError as exc:
             # A failed append may leave an incomplete tail. Stop writing rather
@@ -103,7 +116,7 @@ class ScalarJournal:
         if self.last_step is not None:
             # The uploader logs the outcome at this step.
             record['step'] = self.last_step
-        result = self._append(record)
+        result = self._append(record, flush=True)
         self.close()
         return result
 

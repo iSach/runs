@@ -132,6 +132,12 @@ def main():
             page.locator('.tile-zoom').first.click()
             page.locator('#zoom[open] .tile-plot').wait_for()
             page.locator('#zoom [data-close]').click()
+            # More than four runs can be compared; the fifth gets its own dash and marker.
+            for i in (0, 2, 4):
+                page.locator('.row-pick').nth(i).click()
+            page.locator('.leg').nth(4).wait_for()
+            assert page.locator('.row-pick[disabled]').count() == 0
+            assert page.locator('.tile-plot path.ls-4').count(), 'the fifth run is drawn in slot 4'
             page.context.close()
 
             # Logged curves and media both have a step bar; dragging to the end follows the latest.

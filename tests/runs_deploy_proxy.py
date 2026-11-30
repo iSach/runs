@@ -106,6 +106,7 @@ with tempfile.TemporaryDirectory(prefix='runs-deploy-test-') as tmp:
             # Signed out: only the sign-in pages answer.
             assert response.status_code == 401, response.status_code
             assert client.post('/api/get_all_projects', json={}).status_code == 401
+            assert client.get('/api/runs/v1/project').status_code == 401
             assert client.get('/auth/login').status_code == 200
             # Signed in: reads work without credentials reaching Trackio; writes are refused.
             signed_in = {'Cookie': 'deploy-test=allowed', 'Authorization': 'Bearer x'}
@@ -113,6 +114,7 @@ with tempfile.TemporaryDirectory(prefix='runs-deploy-test-') as tmp:
             assert client.get('/js/api.js', headers=signed_in).status_code == 200
             assert client.post('/api/get_all_projects', headers=signed_in, json={}).json()['data'] == ['deploy-test']
             assert client.post('/api/bulk_log', headers=signed_in, json={}).status_code == 403
+            assert client.post('/api/runs/v1/scalars', headers=signed_in, json={}).status_code == 403
             assert all(not any(row[1:]) for row in Trackio.received), Trackio.received
             # Uploads: only the exact token reaches Trackio, and it can write.
             Trackio.received.clear()

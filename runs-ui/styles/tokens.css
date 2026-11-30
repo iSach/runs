@@ -33,6 +33,7 @@
   /* data */
   --spark: #222222; --train: #9A9A9A; --trainRaw: #D9D9D9; --val: #004488;
   --series-0: #111111; --series-1: #004488; --series-2: #BB5566; --series-3: #997700;
+  --series-4: #009988; --series-5: #AA3377; --series-6: #CC5500; --series-7: #332288;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -51,6 +52,7 @@
     --queue: #AA4499; --queueOn: #FFFFFF;
     --spark: #D0D0CA; --train: #7E8285; --trainRaw: #33383C; --val: #7FB2FF;
     --series-0: #E4E4DE; --series-1: #7FB2FF; --series-2: #FF8A80; --series-3: #FFD54F;
+    --series-4: #5CCFB8; --series-5: #E59AE5; --series-6: #FFA05C; --series-7: #A99CFF;
   }
 }
 :root[data-theme="dark"] {
@@ -68,6 +70,7 @@
   --queue: #AA4499; --queueOn: #FFFFFF;
   --spark: #D0D0CA; --train: #7E8285; --trainRaw: #33383C; --val: #7FB2FF;
   --series-0: #E4E4DE; --series-1: #7FB2FF; --series-2: #FF8A80; --series-3: #FFD54F;
+  --series-4: #5CCFB8; --series-5: #E59AE5; --series-6: #FFA05C; --series-7: #A99CFF;
 }
 
 html { color-scheme: light dark; }
@@ -110,7 +113,11 @@ body {
 .ls-1 { stroke: var(--series-1); stroke-dasharray: 7 3; }
 .ls-2 { stroke: var(--series-2); stroke-dasharray: 1.5 3; stroke-linecap: round; }
 .ls-3 { stroke: var(--series-3); stroke-dasharray: 9 3 2 3; }
-/* markers: 0 square · 1 circle · 2 diamond · 3 hollow square */
+.ls-4 { stroke: var(--series-4); stroke-dasharray: 5 2 5 8; }
+.ls-5 { stroke: var(--series-5); stroke-dasharray: 12 3 2 3 2 3; }
+.ls-6 { stroke: var(--series-6); stroke-dasharray: 18 5; }
+.ls-7 { stroke: var(--series-7); stroke-dasharray: 1.5 2.5 1.5 7; stroke-linecap: round; }
+/* markers: 0 square · 1 circle · 2 diamond · 3 hollow square · 4 triangle · 5 hollow circle · 6 hollow diamond · 7 plus */
 
 /* ---------- shared hatch for "not reached" / empty plots ---------- */
 .hatch { background-image: repeating-linear-gradient(-45deg, transparent 0 6px, var(--rule2) 6px 7px); }

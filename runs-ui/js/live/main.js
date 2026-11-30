@@ -7,9 +7,10 @@ import { formatStep, formatValue } from '../format.js';
 import { createData } from './data.js';
 import { mountTile } from './chart.js';
 import { dropSnapshot, readSnapshot, writeSnapshot } from './cache.js';
-import { ageShort, configText, displayName, duration, flattenConfig, ingestRows, formatMetric, ingestSystem, latestScheduler, mergeAggregate, metricGroups, newRunData, newSystemData, runStatus, statusText, seriesPoints, shortKey, slurmOf, systemSummary, SYSTEM_BUCKETS, SYSTEM_FRESH_MS, time, valueLayout, dayLabel, openSince, primaryMetric, progressOf, recordAt } from './model.js';
+import { activityAt, ageShort, configText, displayName, duration, flattenConfig, ingestRows, formatMetric, ingestSystem, latestScheduler, mergeAggregate, metricGroups, newRunData, newSystemData, runStatus, statusText, seriesPoints, shortKey, slurmOf, systemSummary, SYSTEM_BUCKETS, SYSTEM_FRESH_MS, time, valueLayout, dayLabel, openSince, primaryMetric, progressOf, recordAt } from './model.js';
 
-const MAX_PICKS = 4;
+// One compare style (dash + marker + color, see tokens.css .ls-* and live.css .mk-*) per picked run.
+const MAX_PICKS = 8;
 const demo = new URLSearchParams(location.search).get('demo') === '1';
 const nested = location.pathname.startsWith('/preview/');
 const api = createApi({ demo, apiBase: nested ? '/api/' : './api/' });
@@ -34,15 +35,37 @@ function save(key, value) { try { localStorage.setItem(key, JSON.stringify(value
 let options = {};
 const state = {
   projects: [], projectsAt: 0, project: null, runs: new Map(), cursor: 0, loadedRuns: false,
+  generation: '', revision: 0, loadingProject: null, listLimit: 200, exact: new Map(),
   sched: new Map(), schedAt: 0, datas: new Map(), systems: new Map(), slots: new Map(),
   fromCache: 0, checkedCache: true, savedAt: 0, xRange: null, sideCollapsed: load('runs.live.side', false), expanded: new Set(), stepPick: new Map(), layout: null, dragging: false, showOlder: false, primary: new Map(), restore: true, toolbarOpen: false, query: '', filter: '', scale: load('runs.live.scale', 'auto'), smooth: load('runs.live.smooth', 0), diffOnly: true,
   closed: new Set(load('runs.live.closed', ['@config'])), theme: load('runs.live.theme', 'system'),
   syncedAt: 0, error: null, hover: null, sig: {},
 };
 let view = { ids: [], sorted: [], following: false, route: {} };
-let pointerDown = false, timer = null, ticking = false, zoomChart = null;
+let pointerDown = false, timer = null, ticking = false, zoomChart = null, projectList = null;
+let alertProject = null, previousAlerts = new Map(), runAlert = null;
 const charts = new Map(), curveCharts = new Map(), chartByEl = new WeakMap();
-const observer = new IntersectionObserver((entries) => { for (const entry of entries) chartByEl.get(entry.target)?.setVisible(entry.isIntersecting); }, { rootMargin: '300px' });
+const visibleAges = new Set();
+function updateAge(node, clock) {
+  const label = ageShort(Number(node.dataset.at), clock);
+  if (node.textContent !== label) node.textContent = label;
+}
+const ageObserver = new IntersectionObserver((entries) => {
+  const clock = now();
+  for (const { target, isIntersecting } of entries) {
+    if (isIntersecting && target.isConnected) { visibleAges.add(target); updateAge(target, clock); }
+    else visibleAges.delete(target);
+  }
+}, { rootMargin: '100px' });
+const observer = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    const chart = chartByEl.get(entry.target);
+    if (!chart) continue;
+    chart.visible = entry.isIntersecting;
+    chart.setVisible(chart.visible);
+    if (chart.visible && charts.get(chart.key) === chart) loadExact(chart.key);
+  }
+}, { rootMargin: '300px' });
 
 // ---------- routing ----------
 function route() {
@@ -58,12 +81,16 @@ function link(project, ids = [], detail = true) {
 
 // ---------- data ----------
 async function loadProjects() {
-  state.projects = (await data.projects()).sort((a, b) => (time(b.lastAt) ?? 0) - (time(a.lastAt) ?? 0));
-  state.projectsAt = Date.now();
+  projectList ||= data.projects().then((items) => {
+    state.projects = items.sort((a, b) => (time(b.lastAt) ?? 0) - (time(a.lastAt) ?? 0));
+    state.projectsAt = Date.now();
+  }).finally(() => { projectList = null; });
+  return projectList;
 }
 function openProject(name) {
   if (state.project === name) return;
-  Object.assign(state, { fromCache: 0, checkedCache: true, xRange: null, project: name, runs: new Map(), cursor: 0, loadedRuns: false, sched: new Map(), schedAt: 0, datas: new Map(), systems: new Map(), slots: new Map(), stepPick: new Map(), layout: null, primary: new Map(), showOlder: false, restore: true, sig: {}, hover: null });
+  state.loadingProject?.abort();
+  Object.assign(state, { fromCache: 0, checkedCache: true, xRange: null, project: name, runs: new Map(), cursor: 0, loadedRuns: false, sched: new Map(), schedAt: 0, datas: new Map(), systems: new Map(), slots: new Map(), stepPick: new Map(), layout: null, primary: new Map(), showOlder: false, restore: true, sig: {}, hover: null, generation: '', revision: 0, loadingProject: new AbortController(), listLimit: 200, exact: new Map(), savedAt: 0, recordsAt: 0 });
   if (!demo) save('runs.live.project', name);
 }
 /** Open the project named in the address, else the last one used, else the most recently active. */
@@ -122,20 +149,38 @@ const snapshotKey = (project) => `${location.pathname}|${project}`;
 async function restoreSnapshot(project) {
   if (demo || !project) return false;
   const snap = await readSnapshot(snapshotKey(project));
-  if (!snap || snap.v !== 1 || state.project) return false;
+  if (!snap || snap.v !== 2 || state.project) return false;
   state.projects = snap.projects || [];
   openProject(project);
-  Object.assign(state, { runs: new Map(snap.runs.map((run) => [run.id, run])), cursor: snap.cursor, loadedRuns: true, sched: new Map(snap.sched || []), primary: new Map(snap.primary || []), fromCache: snap.savedAt, checkedCache: false });
+  Object.assign(state, { runs: new Map(snap.runs.map((run) => [run.id, run])), cursor: snap.cursor, generation: snap.generation || '', revision: snap.revision || 0, loadedRuns: true, sched: new Map(snap.sched || []), primary: new Map(snap.primary || []), fromCache: snap.savedAt, checkedCache: false });
   for (const [id, entry] of snap.datas || []) state.datas.set(id, { ...entry, loading: false, usedAt: Date.now() });
   return true;
 }
 function saveSnapshot(force = false) {
   if (demo || !state.project || !state.loadedRuns || !state.checkedCache || (!force && Date.now() - state.savedAt < 20000)) return;
+  const signature = JSON.stringify([state.generation, state.revision, state.cursor, state.schedAt,
+    view.ids.map((id) => [id, state.datas.get(id)?.lastId])]);
+  if (state.sig.saved === signature) return;
+  state.sig.saved = signature;
   state.savedAt = Date.now();
   const strip = ({ loading, usedAt, ...entry }) => entry;
+  let historyBudget = 24_000;
+  const datas = [];
+  for (const id of view.ids) {
+    const entry = state.datas.get(id);
+    if (!entry?.loaded) continue;
+    const weight = [...entry.series.values()].reduce((n, s) => n + s.points.length, 0)
+      + [...entry.curves.values()].flat().reduce((n, row) => n + row.points.length, 0) + entry.media.length * 60;
+    if (weight > historyBudget) continue;
+    historyBudget -= weight;
+    datas.push([id, strip(entry)]);
+  }
+  // Large lists are fetched afresh. A partial list paired with a complete
+  // cursor would permanently hide the entries that did not fit in the cache.
+  if (state.runs.size > 2000) return;
   writeSnapshot(snapshotKey(state.project), {
-    v: 1, savedAt: Date.now(), cursor: state.cursor, projects: state.projects, runs: [...state.runs.values()], sched: [...state.sched], primary: [...state.primary],
-    datas: view.ids.map((id) => [id, state.datas.get(id)]).filter(([, entry]) => entry?.loaded).map(([id, entry]) => [id, strip(entry)]),
+    v: 2, savedAt: Date.now(), cursor: state.cursor, generation: state.generation, revision: state.revision,
+    projects: state.projects, runs: [...state.runs.values()], sched: [...state.sched], primary: [...state.primary], datas,
   });
 }
 /** A saved copy is only trusted while the server has at least everything it had. */
@@ -150,19 +195,50 @@ async function checkSnapshot(project) {
   }
 }
 async function refreshRuns() {
-  const project = state.project;
-  if (!project) return;
+  const project = state.project, signal = state.loadingProject?.signal;
+  if (!project) return false;
+  const page = await data.poll?.(project, state.generation, state.revision, signal);
+  if (signal?.aborted) return false;
+  if (page?.missing) {
+    await loadProjects();
+    if (signal?.aborted) return false;
+    openProject(null); chooseProject(); noteSelection(); render();
+    return false;
+  }
+  if (page) {
+    const changed = page.reset || page.runs.length > 0 || page.removed.length > 0 || !state.loadedRuns;
+    if (page.reset) {
+      state.runs.clear(); state.datas.clear(); state.systems.clear(); state.exact.clear();
+    }
+    for (const id of page.removed) { state.runs.delete(id); state.datas.delete(id); state.systems.delete(id); }
+    for (const run of page.runs) {
+      if (state.runs.get(run.id)?.historyRevision !== run.historyRevision) state.datas.delete(run.id);
+      state.runs.set(run.id, run);
+    }
+    Object.assign(state, { generation: page.generation, revision: page.revision, cursor: page.high,
+      checkedCache: true, loadedRuns: true });
+    return changed;
+  }
+  // A local Trackio CLI server without the Runs routes still works.
+  if (state.generation) {
+    state.generation = ''; state.revision = 0; state.cursor = 0;
+    state.runs.clear(); state.datas.clear(); state.systems.clear(); state.primary.clear();
+  }
   await checkSnapshot(project);
+  if (project !== state.project) return false;
+  const rows = await data.aggregate(project, state.cursor);
+  if (project !== state.project) return false;
+  if (state.loadedRuns && !rows.length && ![...state.runs.values()].some((run) => run.pendingConfig)
+      && Date.now() - state.recordsAt < 300000) return false;
   const records = await data.runRecords(project);
-  if (project !== state.project) return;
+  if (project !== state.project) return false;
+  state.recordsAt = Date.now();
   let needConfigs = false;
   for (const record of records) {
     const run = state.runs.get(record.id);
     if (run) Object.assign(run, { name: record.name, created_at: record.created_at });
-    else { state.runs.set(record.id, { ...record, config: {} }); needConfigs = true; }
+    else { state.runs.set(record.id, { ...record, config: {}, pendingConfig: true }); needConfigs = true; }
   }
-  const rows = await data.aggregate(project, state.cursor);
-  if (project !== state.project) return;
   state.cursor = Math.max(state.cursor, mergeAggregate(state.runs, rows));
   const pending = [...state.runs.values()].filter((run) => run.pendingConfig);
   if (needConfigs || pending.length) {
@@ -171,16 +247,21 @@ async function refreshRuns() {
     for (const run of state.runs.values()) if (configs[run.id]) run.config = configs[run.id];
     for (const run of pending) delete run.pendingConfig;
   }
-  if (Date.now() - state.schedAt > 60000) {
+  await refreshPrimary(project);
+  state.loadedRuns = true;
+  return true;
+}
+async function refreshScheduler(project) {
+  if (project && Date.now() - state.schedAt > 60000) {
     state.schedAt = Date.now();
     const clusters = [...new Set([...state.runs.values()].map((run) => slurmOf(run.config).cluster).filter(Boolean))];
     await Promise.all(clusters.map(async (cluster) => { const best = latestScheduler(await data.scheduler(cluster), now()); if (best && project === state.project) state.sched.set(cluster, best); }));
+    return clusters.length > 0;
   }
-  await refreshPrimary(project);
-  state.loadedRuns = true;
+  return false;
 }
 async function loadRun(id) {
-  const run = state.runs.get(id), project = state.project;
+  const run = state.runs.get(id), project = state.project, signal = state.loadingProject?.signal;
   if (!run) return;
   let entry = state.datas.get(id);
   if (!entry) state.datas.set(id, entry = newRunData());
@@ -188,10 +269,18 @@ async function loadRun(id) {
   if (entry.loading || (entry.loaded && !(run.lastId > entry.lastId))) return;
   entry.loading = true;
   try {
-    const { rows, stride } = await data.rows(project, id, entry.lastId, run.rows || 0);
-    if (project !== state.project) return;
-    if (!entry.loaded) entry.stride = stride;
-    ingestRows(entry, rows); entry.loaded = true; entry.error = null;
+    const rebase = Boolean(state.generation && entry.loaded && (entry.deltaRows || 0) >= 1000);
+    const { rows, stride, sampled, cursor, replace } = await data.rows(project, id, rebase ? 0 : entry.lastId, run.rows || 0, signal);
+    if (signal?.aborted || state.datas.get(id) !== entry) return;
+    const changed = !entry.loaded || rows.length > 0;
+    if (rebase || replace) {
+      Object.assign(entry, newRunData(), { overviewRevision: (entry.overviewRevision || 0) + 1, deltaRows: 0 });
+    } else if (entry.loaded) entry.deltaRows = (entry.deltaRows || 0) + rows.length;
+    if (!entry.loaded) Object.assign(entry, { stride, sampled });
+    ingestRows(entry, rows);
+    entry.lastId = cursor ?? entry.lastId;
+    entry.loaded = true; entry.error = null;
+    return changed;
   } catch (error) { entry.error = error.message || String(error); throw error; }
   finally { entry.loading = false; }
 }
@@ -208,34 +297,46 @@ async function loadSystem(id) {
     const rows = await data.system(project, id, entry.lastId);
     if (project !== state.project) return;
     ingestSystem(entry, rows); entry.loaded = true;
+    return rows.length > 0;
   } catch (error) {
     // A server without the table shows no panel; anything else is retried on the next poll.
     if (/no such table/i.test(error.message || '')) entry.unsupported = true;
   } finally { entry.loading = false; }
 }
 async function loadSelected() {
-  await Promise.all([...view.ids.map(loadRun), ...view.ids.map(loadSystem)]);
+  const changes = await Promise.all([...view.ids.map(loadRun), ...view.ids.map(loadSystem)]);
   // Keep a few recently viewed histories; drop the rest.
   for (const store of [state.datas, state.systems]) {
     const spare = [...store].filter(([id]) => !view.ids.includes(id)).sort((a, b) => (b[1].usedAt || 0) - (a[1].usedAt || 0));
     for (const [id] of spare.slice(6)) store.delete(id);
   }
+  return changes.some(Boolean);
 }
 async function tick() {
   clearTimeout(timer);
   if (ticking) return;
   ticking = true;
+  let signal = state.loadingProject?.signal;
   try {
-    if (Date.now() - state.projectsAt > 300000) { await loadProjects(); chooseProject(); }
-    await refreshRuns();
+    if (!state.project) { await loadProjects(); chooseProject(); signal = state.loadingProject?.signal; }
+    else if (Date.now() - state.projectsAt > 300000) loadProjects().then(renderProjects).catch(() => {});
+    const changed = await refreshRuns();
+    if (signal?.aborted) return;
     restoreSelection();
-    render();
-    await loadSelected();
+    if (changed) render();
+    const [historyChanged, systemChanged] = await Promise.all([loadSelected(), refreshScheduler(state.project)]);
+    if (signal?.aborted) return;
+    const recovered = state.error || state.fromCache;
     state.error = null; state.syncedAt = Date.now(); state.fromCache = 0;
+    if (changed || historyChanged || systemChanged || recovered) render(); else renderClock();
     saveSnapshot();
-  } catch (error) { state.error = error.message || String(error); }
-  ticking = false;
-  render(); schedule();
+  } catch (error) {
+    if (!signal?.aborted) { state.error = error.message || String(error); render(); }
+  } finally {
+    ticking = false;
+    if (signal?.aborted) tick();
+    else schedule();
+  }
 }
 function schedule() {
   clearTimeout(timer);
@@ -245,12 +346,15 @@ function schedule() {
 }
 
 // ---------- view model ----------
-const statusOf = (run) => runStatus(run, now(), state.sched.get(slurmOf(run.config).cluster), options);
+const statusOf = (run, at) => runStatus(run, at, state.sched.get(slurmOf(run.config).cluster), options);
 function sortedRuns() {
   const rank = (status) => (status.live ? 0 : status.state === 'queue' ? 1 : 2);
   // Live runs keep a stable order (newest start first); their last-data times leapfrog each other.
-  const at = (run, live) => (live ? time(run.firstAt) ?? time(run.created_at) : time(run.lastAt) ?? time(run.created_at)) ?? 0;
-  return [...state.runs.values()].map((run) => ({ run, status: statusOf(run) })).sort((a, b) => rank(a.status) - rank(b.status) || at(b.run, b.status.live) - at(a.run, a.status.live));
+  const clock = now();
+  return [...state.runs.values()].map((run) => {
+    const status = statusOf(run, clock);
+    return { run, status, at: time(status.live ? run.firstAt : activityAt(run)) ?? time(run.created_at) ?? 0 };
+  }).sort((a, b) => rank(a.status) - rank(b.status) || b.at - a.at);
 }
 function computeView() {
   const r = route(), sorted = sortedRuns();
@@ -262,10 +366,14 @@ function computeView() {
     ids = [pick.run.id]; following = pick.status.live ? 'live' : pick === curves ? 'curves' : 'latest';
   }
   for (const id of [...state.slots.keys()]) if (!ids.includes(id)) state.slots.delete(id);
-  for (const id of ids) if (!state.slots.has(id)) state.slots.set(id, [0, 1, 2, 3].find((n) => ![...state.slots.values()].includes(n)) ?? 0);
+  for (const id of ids) if (!state.slots.has(id)) state.slots.set(id, Array.from({ length: MAX_PICKS }, (_, n) => n).find((n) => ![...state.slots.values()].includes(n)) ?? 0);
   return { route: r, sorted, ids, following, multi: ids.length > 1, status: new Map(sorted.map(({ run, status }) => [run.id, status])) };
 }
-const latestData = () => [...state.runs.values()].map((run) => run.lastAt).filter(Boolean).sort().at(-1) || null;
+const latestData = () => {
+  let latest = 0;
+  for (const run of state.runs.values()) latest = Math.max(latest, time(run.lastAt) || 0);
+  return latest || null;
+};
 const marker = (slot) => `<i class="mk mk-${slot}" aria-hidden="true"></i>`;
 const swatch = (slot) => `<span class="sw" aria-hidden="true"><svg viewBox="0 0 26 8" preserveAspectRatio="none"><path class="ls-${slot}" d="M0 4H26"/></svg><i class="mk mk-${slot}"></i></span>`;
 // Every chip explains itself on hover. LIVE is only spelled out where no LIVE group header says it.
@@ -287,11 +395,12 @@ function setHtml(target, html, timed = false) {
 // ---------- rendering ----------
 function renderProjects() {
   // The open project is counted from what is on screen; the others from the last project scan.
-  const current = state.loadedRuns ? { runs: state.runs.size, lastAt: [...state.runs.values()].map((run) => run.lastAt).filter(Boolean).sort().at(-1) || null } : null;
+  const current = state.loadedRuns ? { runs: state.runs.size, lastAt: latestData() } : null;
   const html = state.projects.map((p) => {
     const info = p.name === state.project && current ? current : p;
     const age = !info.lastAt ? 'empty' : now() - time(info.lastAt) < 300000 ? 'active' : ageShort(info.lastAt, now());
-    return `<option value="${e(p.name)}" ${p.name === state.project ? 'selected' : ''}>${e(p.name)} · ${info.runs} run${info.runs === 1 ? '' : 's'} · ${age}</option>`;
+    const count = info.runs == null ? '' : ` · ${info.runs} run${info.runs === 1 ? '' : 's'}`;
+    return `<option value="${e(p.name)}" ${p.name === state.project ? 'selected' : ''}>${e(p.name)}${count} · ${age}</option>`;
   }).join('');
   // Never rebuild the menu while it is open.
   if (document.activeElement !== el.project) setHtml(el.project, html);
@@ -304,16 +413,23 @@ function renderSync() {
   el.sync.title = state.error || '';
 }
 function renderList(timed) {
+  const clock = now();
   const terms = state.query.toLowerCase().split(/\s+/).filter(Boolean);
   const rows = view.sorted.filter(({ run }) => { const hay = `${run.name} ${run.config?.name || ''}`.toLowerCase(); return terms.every((term) => hay.includes(term)); });
   // Live and queued first, then one group per day of last data; days before the
   // shown week fold into OLDER (always open while searching).
   const ended = (item) => !item.status.live && item.status.state !== 'queue';
-  const lastOf = (run) => time(run.lastAt) ?? time(run.created_at);
-  const since = openSince(view.sorted.filter(ended).map(({ run }) => lastOf(run)), now());
-  const groupOf = (item) => (item.status.live ? 'LIVE' : item.status.state === 'queue' ? 'QUEUED' : lastOf(item.run) === null || lastOf(item.run) < since ? 'OLDER' : dayLabel(lastOf(item.run), now()));
-  const counts = {};
-  for (const item of rows) counts[groupOf(item)] = (counts[groupOf(item)] || 0) + 1;
+  const since = openSince(view.sorted.filter(ended).map(({ at }) => at), clock);
+  const days = new Map(), counts = new Map();
+  for (const item of rows) {
+    let group = item.status.live ? 'LIVE' : item.status.state === 'queue' ? 'QUEUED' : item.at < since ? 'OLDER' : days.get(item.at);
+    if (!group) {
+      group = dayLabel(item.at, clock);
+      days.set(item.at, group);
+    }
+    item.group = group;
+    counts.set(group, (counts.get(group) || 0) + 1);
+  }
   const older = state.showOlder || terms.length > 0;
   // A metric column appears when runs declare a primary metric; it is titled by the most common one.
   const keys = {};
@@ -322,28 +438,36 @@ function renderList(timed) {
   document.body.classList.toggle('with-metric', Boolean(metricKey));
   if (metricKey) { el.listMetric.textContent = shortKey(metricKey); el.listMetric.title = metricKey; }
   const full = view.ids.length >= MAX_PICKS;
-  let last = '';
+  let last = '', shown = 0;
   let html = rows.map((item) => {
-    const { run, status } = item, group = groupOf(item);
+    const { run, status, group } = item;
+    if (shown >= state.listLimit) return '';
     let header = '';
     if (group !== last) header = group === 'OLDER'
-      ? `<button type="button" class="group-title group-toggle" data-action="older" aria-expanded="${older}">${older ? '▾' : '▸'} OLDER · ${String(counts[group]).padStart(2, '0')}${terms.length ? '' : older ? '' : ' · SHOW'}</button>`
-      : `<div class="group-title">${group} · ${String(counts[group]).padStart(2, '0')}</div>`;
+      ? `<button type="button" class="group-title group-toggle" data-action="older" aria-expanded="${older}">${older ? '▾' : '▸'} OLDER · ${String(counts.get(group)).padStart(2, '0')}${terms.length ? '' : older ? '' : ' · SHOW'}</button>`
+      : `<div class="group-title">${group} · ${String(counts.get(group)).padStart(2, '0')}</div>`;
     last = group;
     if (group === 'OLDER' && !older) return header;
-    const selected = view.ids.includes(run.id), name = displayName(run), prog = progressOf(run, null, now());
+    shown++;
+    const selected = view.ids.includes(run.id), name = displayName(run), prog = progressOf(run, null, clock);
     const metric = metricKey ? `<span class="row-num row-metric"${run.primary ? ` title="${e(`${run.primary.key} at step ${formatStep(run.primary.step)}`)}"` : ''}>${run.primary ? e(formatMetric(run.primary.key, run.primary.value)) : '—'}</span>` : '';
     const tip = [run.name, statusText(status, run, now()), prog ? `${Math.floor(prog.fraction * 100)}% of ${formatStep(prog.total)} steps` : null].filter(Boolean).join('\n');
     return `${header}<div class="row row-${status.state}${selected ? ' row-sel' : ''}"><span class="tx tx-bar tx-${status.state}" aria-hidden="true"></span>`
-      + `<a class="row-link" data-run="${e(run.id)}" href="${link(state.project, [run.id])}" title="${e(tip)}"${selected && !view.multi ? ' aria-current="true"' : ''}><span class="row-main"><span class="row-name">${e(name)}</span>${chip(status, run)}</span>${metric}<span class="row-num">${formatStep(run.lastStep)}</span><span class="row-num">${ageShort(run.lastAt, now())}</span>${prog ? `<i class="row-prog" style="width:${(prog.fraction * 100).toFixed(1)}%" aria-hidden="true"></i>` : ''}</a>`
+      + `<a class="row-link" data-run="${e(run.id)}" href="${link(state.project, [run.id])}" title="${e(tip)}"${selected && !view.multi ? ' aria-current="true"' : ''}><span class="row-main"><span class="row-name">${e(name)}</span>${chip(status, run)}</span>${metric}<span class="row-num">${formatStep(run.lastStep)}</span><span class="row-num row-age" data-at="${time(activityAt(run)) ?? ''}">${ageShort(activityAt(run), clock)}</span>${prog ? `<i class="row-prog" style="width:${(prog.fraction * 100).toFixed(1)}%" aria-hidden="true"></i>` : ''}</a>`
       + `<button type="button" class="row-pick" data-pick="${e(run.id)}" aria-pressed="${selected}" aria-label="${selected ? 'Remove' : 'Add'} ${e(name)} ${selected ? 'from' : 'to'} the comparison"${!selected && full ? ' disabled' : ''}>${selected ? swatch(state.slots.get(run.id)) : '□'}</button></div>`;
   }).join('');
+  const remaining = rows.length - shown - (older ? 0 : counts.get('OLDER') || 0);
+  if (remaining > 0) html += `<button class="group-title group-toggle" type="button" data-action="more-runs">SHOW ${Math.min(200, remaining)} MORE RUNS</button>`;
   if (!rows.length) html = !state.loadedRuns ? `<div class="loading tx-loading">${state.error ? 'CANNOT REACH THE SERVER' : 'SYNCING…'}</div>`
     : state.runs.size ? `<div class="empty"><strong>0 RESULTS</strong><p>No run name contains “${e(state.query)}”.</p><button type="button" data-action="clear-search">CLEAR SEARCH</button></div>`
       : '<div class="empty"><strong>NO RUNS</strong><p>This project has not received any run yet.</p></div>';
   // Keep keyboard focus on the same run when the list is redrawn.
   const focused = el.list.contains(document.activeElement) ? document.activeElement.closest('[data-run]')?.dataset.run : null;
-  if (setHtml(el.list, html, timed) && focused) el.list.querySelector(`[data-run="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+  if (setHtml(el.list, html, timed)) {
+    ageObserver.disconnect(); visibleAges.clear();
+    for (const node of el.list.querySelectorAll('.row-age[data-at]:not([data-at=""])')) ageObserver.observe(node);
+    if (focused) el.list.querySelector(`[data-run="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+  }
   const picking = !wide.matches && !view.route.detail && view.ids.length > 0;
   el.pickbar.hidden = !picking;
   if (picking) setHtml(el.pickbar, `<span>${view.ids.length} OF ${MAX_PICKS} SELECTED</span><button type="button" data-action="clear-picks">CLEAR</button><a href="${link(state.project, view.ids)}">VIEW ${view.ids.length > 1 ? 'TOGETHER' : 'RUN'} →</a>`);
@@ -364,12 +488,12 @@ function renderHead(timed) {
       prog ? ['PROGRESS', `${Math.floor(prog.fraction * 100)}% OF ${formatStep(prog.total)}`] : null,
       prog?.eta ? ['ETA', `${duration(prog.eta.ms)} · ${new Date(prog.eta.at).toLocaleString('en-GB', prog.eta.ms > 20 * 3600000 ? { weekday: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' })}`] : null,
       run.primary ? [run.primary.key.toUpperCase(), formatMetric(run.primary.key, run.primary.value)] : null,
-      ['LAST DATA', run.lastAt ? `${ageShort(run.lastAt, now())} ago` : 'none yet'],
+      ['LAST DATA', activityAt(run) ? `${ageShort(activityAt(run), now())} ago` : 'none yet'],
       ['STARTED', at(run.firstAt || run.created_at)],
       ['LOGGED FOR', duration(time(run.lastAt) - time(run.firstAt))],
       slurm.job_id ? ['JOB', `${slurm.job_id}${slurm.cluster ? ` · ${slurm.cluster}` : ''}${slurm.node ? ` · ${slurm.node}` : ''}`] : null,
       status.scheduler ? ['SCHEDULER', status.scheduler.replaceAll('_', ' ')] : null,
-      ['ROWS', `${(run.rows || 0).toLocaleString('en-US')}${entry?.stride > 1 ? ` · history thinned 1/${entry.stride}` : ''}`],
+      ['ROWS', `${(run.rows || 0).toLocaleString('en-US')}${entry?.sampled ? ' · overview sampled' : entry?.stride > 1 ? ` · history thinned 1/${entry.stride}` : ''}`],
     ].filter(Boolean);
     html += `<div class="d-title">${status.state === 'quiet' ? '' : `<span class="tx tx-${status.state}" aria-hidden="true"></span>`}<h1>${e(displayName(run))}</h1>${chip(status, run, true)}${view.following === 'live' ? '<span class="t-label">FOLLOWING THE LATEST RUN</span>' : view.following ? `<span class="t-label">NOTHING RUNNING · LAST DATA ${e(ageShort(latestData(), now()))} AGO · ${view.following === 'curves' ? 'LATEST RUN WITH CURVES' : 'LATEST RUN'}</span>` : ''}</div>`
       + `${status.state === 'run' ? '' : `<p class="d-why">${e(statusText(status, run, now()))}</p>`}<div class="d-sub">${e(state.project)} / ${e(run.name)}</div><dl class="d-stats">${stats.map(([label, value]) => `<div><dt>${label}</dt><dd>${e(value)}</dd></div>`).join('')}</dl>`;
@@ -382,11 +506,44 @@ function renderHead(timed) {
   setHtml(el.head, html, timed);
 }
 function tileModel(key) {
+  const exact = state.exact.get(key);
+  const exactPoints = exact?.signature === exactSignature() ? exact?.points : null;
   const series = view.ids.map((id) => {
     const entry = state.datas.get(id), found = entry?.loaded && entry.series.get(key);
-    return found ? { slot: state.slots.get(id), name: displayName(state.runs.get(id)), points: seriesPoints(found) } : null;
+    if (!found) return null;
+    const match = exactPoints?.get(id);
+    return { slot: state.slots.get(id), name: displayName(state.runs.get(id)),
+      points: match || seriesPoints(found), revision: found.revision, overview: entry.overviewRevision, exact: Boolean(match), id };
   }).filter(Boolean);
-  return { series, scale: state.scale, smooth: Number(state.smooth) || 0, xRange: state.xRange, sig: `${state.scale}|${state.smooth}|${state.xRange}|${series.map((s) => `${s.slot}:${s.points.length}:${s.points.at(-1)?.step}:${s.points.at(-1)?.value}`).join(',')}` };
+  return { series, scale: state.scale, smooth: Number(state.smooth) || 0, xRange: state.xRange,
+    sig: JSON.stringify([state.scale, state.smooth, state.xRange, series.map((s) => [s.id, s.slot, s.name, s.revision, s.overview, s.exact, s.points.length])]) };
+}
+function exactSignature() {
+  return JSON.stringify([state.xRange, view.ids.map((id) => [id, state.runs.get(id)?.lastId, state.runs.get(id)?.historyRevision])]);
+}
+async function loadExact(key) {
+  if (!state.generation || !state.xRange || !data.exact) return;
+  const signature = exactSignature(), previous = state.exact.get(key);
+  if (previous?.signature === signature) return;
+  const runs = view.ids.filter((id) => state.datas.get(id)?.series.has(key));
+  if (!runs.length) return;
+  const entry = { signature, points: new Map() }, signal = state.loadingProject.signal;
+  state.exact.set(key, entry);
+  const range = state.xRange, project = state.project;
+  try {
+    const results = await Promise.all(runs.map((id) => data.exact(project, id, key, range, signal)));
+    if (signal.aborted || state.exact.get(key) !== entry || signature !== exactSignature()) return;
+    for (const [i, result] of results.entries()) {
+      if (result && !result.overflow) entry.points.set(runs[i], result.points);
+    }
+    for (const chart of [charts.get(key), zoomChart?.key === key ? zoomChart : null]) {
+      if (!chart) continue;
+      const model = tileModel(key);
+      if (chart.sig !== model.sig) { chart.sig = model.sig; chart.update(model); chart.hover(state.hover); }
+    }
+  } catch {
+    if (state.exact.get(key) === entry) state.exact.delete(key);
+  }
 }
 
 // ---------- stepped things: logged curves and media ----------
@@ -514,9 +671,13 @@ function renderMetrics() {
       curveCharts.set(key, chart); chartByEl.set(host, chart); observer.observe(host);
     }
   }
-  for (const [key, chart] of charts) { const model = tileModel(key); if (model.sig !== chart.sig) { chart.sig = model.sig; chart.update(model); chart.hover(state.hover); } }
+  for (const [key, chart] of charts) {
+    const model = tileModel(key);
+    if (model.sig !== chart.sig) { chart.sig = model.sig; chart.update(model); chart.hover(state.hover); }
+    if (chart.visible) loadExact(key);
+  }
   for (const [key, chart] of curveCharts) { const model = curveModel(key); if (model.sig !== chart.sig) { chart.sig = model.sig; chart.update(model); } }
-  if (zoomChart) { const model = zoomChart.curve ? curveModel(zoomChart.key) : tileModel(zoomChart.key); if (model.sig !== zoomChart.sig) { zoomChart.sig = model.sig; zoomChart.update(model); } }
+  if (zoomChart) { const model = zoomChart.curve ? curveModel(zoomChart.key) : tileModel(zoomChart.key); if (model.sig !== zoomChart.sig) { zoomChart.sig = model.sig; zoomChart.update(model); } if (!zoomChart.curve) loadExact(zoomChart.key); }
   for (const node of document.querySelectorAll('[data-stepper]')) syncStepper(node);
   $('reset-layout').hidden = !customLayout();
   for (const host of el.groups.querySelectorAll('[data-values]')) {
@@ -539,12 +700,14 @@ function renderMetrics() {
       }
       const rows = block.items.filter(() => open || shown++ < VALUES_SHOWN);
       if (!rows.length) return '';
-      return `${heading(block.path)}${rows.map(({ key, leaf }) => `<div class="val"><span class="val-key" title="${e(key)}">${e(leaf)}</span><span class="val-nums">${view.ids.map((id) => {
+      return `${heading(block.path)}${rows.map(({ key, leaf }) => `<div class="val"><span class="val-key" title="${e(key)}">${e(leaf).replaceAll('_', '_<wbr>')}</span><span class="val-nums">${view.ids.map((id) => {
         const point = latest(key, id);
         return `<span>${view.multi ? marker(state.slots.get(id)) : ''}<b title="${e(point ? String(point.value) : '')}">${e(formatMetric(key, point?.value))}</b></span>`;
       }).join('')}</span></div>`).join('')}`;
     }).join('');
     const more = units > VALUES_SHOWN + 3 ? `<button type="button" class="val-more" data-expand="${e(name)}" aria-expanded="${open}">${open ? 'SHOW FEWER' : `SHOW ${units - VALUES_SHOWN} MORE ROWS`}</button>` : '';
+    host.classList.toggle('multi', view.multi);
+    host.style.setProperty('--runs', view.multi ? view.ids.length : 1);
     setHtml(host, body + more);
   }
 }
@@ -555,36 +718,67 @@ function meter(value) {
   const p = value === null ? 0 : Math.max(0, Math.min(100, value));
   return `<span class="sys-bar${value !== null && value < 10 ? ' hatch' : ''}${value === null ? ' tx-unk' : ''}" aria-hidden="true"><i style="width:${p}%"></i></span><b class="sys-pct">${pct(value)}</b>`;
 }
-function strip(values, what) {
-  if (!values) return '<span class="sys-strip"></span>';
-  return `<span class="sys-strip" role="img" aria-label="${what}, one cell per minute over the last ${SYSTEM_BUCKETS} minutes">${values.map((v) => (v === null ? '<i class="tx-unk"></i>' : `<i style="--p:${Math.round(Math.max(0, Math.min(100, v)))}"></i>`)).join('')}</span>`;
+// Each cell carries its reading in data-tip, shown by CSS on hover with no delay (a title waits ~1 s).
+function cellWhen(b, fresh) {
+  const n = SYSTEM_BUCKETS - 1 - b;
+  if (fresh) return n === 0 ? 'this minute' : `${n} min ago`;
+  return n === 0 ? 'last sampled minute' : `${n} min before last sample`;
 }
-const sysRow = (name, value, history, what, more = '') => `<div class="sys-row"><span class="sys-name">${name}</span>${meter(value)}${strip(history, what)}<span class="sys-more">${more}</span></div>`;
+function strip(values, what, fresh = true) {
+  if (!values) return '<span class="sys-strip"></span>';
+  return `<span class="sys-strip" role="img" aria-label="${what}, one cell per minute over the last ${SYSTEM_BUCKETS} minutes">${values.map((v, b) => (v === null ? `<i class="tx-unk" data-tip="no data · ${cellWhen(b, fresh)}"></i>` : `<i style="--p:${Math.round(Math.max(0, Math.min(100, v)))}" data-tip="${pct(v)} · ${cellWhen(b, fresh)}"></i>`)).join('')}</span>`;
+}
+// Single-run rows end in three table columns (memory, temperature, power); multi-run rows in one summary cell.
+const sysCols = (cols) => `<span class="sys-cols">${cols.map((c) => `<span class="sys-more">${c || ''}</span>`).join('')}</span>`;
+const sysRow = (name, value, history, what, fresh, cols = ['', '', '']) => `<div class="sys-row"><span class="sys-name">${name}</span>${meter(value)}${strip(history, what, fresh)}${sysCols(cols)}</div>`;
 function renderSystem() {
   const items = view.ids.map((id) => ({ id, run: state.runs.get(id), sum: systemSummary(state.systems.get(id), now()) }));
   const shown = items.filter((item) => item.sum);
-  if (!shown.length) { setHtml(part.system, ''); return; }
+  if (!shown.length) { setHtml(part.system, ''); return shown; }
   const latest = Math.max(...shown.map((item) => item.sum.at)), fresh = shown.some((item) => item.sum.fresh);
-  const head = (more) => `<div class="sys-row sys-head t-label" aria-hidden="true"><span></span><span>${fresh ? 'NOW' : 'LAST'}</span><span></span><span>LAST ${SYSTEM_BUCKETS} MIN</span><span>${more}</span></div>`;
+  const head = (cols) => `<div class="sys-row sys-head t-label" aria-hidden="true"><span></span><span>${fresh ? 'NOW' : 'LAST'}</span><span></span><span>LAST ${SYSTEM_BUCKETS} MIN</span>${sysCols(cols)}</div>`;
   const chips = (sum) => `${sum.idle ? '<span class="chip chip-idle">IDLE</span>' : ''}${sum.gpus.some((gpu) => gpu.throttled) && sum.fresh ? '<span class="chip chip-stale">THROTTLED</span>' : ''}`;
   let meta, body;
   if (!view.multi) {
     const { sum, run } = shown[0], node = slurmOf(run.config).node;
     meta = [sum.gpus.length ? `${sum.gpus.length} GPU${sum.gpus.length > 1 ? 'S' : ''}` : 'NO GPU', node, fresh ? `SAMPLED ${ageShort(latest, now())} AGO` : `LAST SAMPLE ${ageShort(latest, now())} AGO`].filter(Boolean).map(e).join(' · ');
-    body = sum.gpus.map((gpu) => sysRow(`GPU${gpu.index}`, gpu.util, gpu.history, `GPU ${gpu.index} utilisation`, [gib(gpu.memUsed, gpu.memTotal), gpu.temp === null ? null : `${Math.round(gpu.temp)} °C`, gpu.power === null ? null : `${Math.round(gpu.power)}${gpu.powerLimit ? ` / ${Math.round(gpu.powerLimit)}` : ''} W`].filter(Boolean).join(' · '))).join('')
-      + sysRow('CPU', sum.cpu, sum.cpuHistory, 'CPU utilisation')
-      + sysRow('RAM', sum.ram, null, '', gib(sum.memUsed, sum.memTotal) || '');
-    body = `<div class="sys${sum.fresh ? '' : ' sys-old'}">${chips(sum) ? `<div class="sys-flags">${chips(sum)}</div>` : ''}${head('MEMORY · TEMP · POWER')}${body}</div>`;
+    body = sum.gpus.map((gpu) => sysRow(`GPU${gpu.index}`, gpu.util, gpu.history, `GPU ${gpu.index} utilisation`, sum.fresh, [gib(gpu.memUsed, gpu.memTotal), gpu.temp === null ? null : `${Math.round(gpu.temp)} °C`, gpu.power === null ? null : `${Math.round(gpu.power)}${gpu.powerLimit ? ` / ${Math.round(gpu.powerLimit)}` : ''} W`])).join('')
+      + sysRow('CPU', sum.cpu, sum.cpuHistory, 'CPU utilisation', sum.fresh)
+      + sysRow('RAM', sum.ram, null, '', sum.fresh, [gib(sum.memUsed, sum.memTotal)]);
+    body = `<div class="sys sys-single${sum.fresh ? '' : ' sys-old'}">${chips(sum) ? `<div class="sys-flags">${chips(sum)}</div>` : ''}${head(['MEMORY', 'TEMP', 'POWER'])}${body}</div>`;
   } else {
     meta = `${shown.length} OF ${items.length} RUNS SAMPLED · GPU MEAN`;
-    body = `<div class="sys sys-multi">${head('GPUS · GPU MEMORY · HOST')}${items.map(({ id, run, sum }) => {
+    body = `<div class="sys sys-multi">${head(['GPUS · GPU MEMORY · HOST'])}${items.map(({ id, run, sum }) => {
       const name = `${marker(state.slots.get(id))}<span class="sys-run" title="${e(run.name)}">${e(displayName(run))}</span>`;
       if (!sum) return `<div class="sys-row sys-none"><span class="sys-name">${name}</span><span class="sys-more">No system samples.</span></div>`;
       const more = [sum.gpus.length ? `${sum.gpus.length}× GPU` : 'NO GPU', gib(sum.gpuMemUsed, sum.gpuMemTotal), `CPU ${pct(sum.cpu)}`, `RAM ${pct(sum.ram)}`, sum.fresh ? null : `${ageShort(sum.at, now())} ago`].filter(Boolean).join(' · ');
-      return `<div class="sys-row${sum.fresh ? '' : ' sys-old'}"><span class="sys-name">${name}${chips(sum)}</span>${meter(sum.gpuUtil)}${strip(sum.gpuHistory, e(`${displayName(run)} mean GPU utilisation`))}<span class="sys-more">${e(more)}</span></div>`;
+      return `<div class="sys-row${sum.fresh ? '' : ' sys-old'}"><span class="sys-name">${name}${chips(sum)}</span>${meter(sum.gpuUtil)}${strip(sum.gpuHistory, e(`${displayName(run)} mean GPU utilisation`), sum.fresh)}${sysCols([e(more)])}</div>`;
     }).join('')}</div>`;
   }
   setHtml(part.system, `<details class="group" data-group="@system"${state.closed.has('@system') ? '' : ' open'}><summary><span class="group-name">SYSTEM</span><span class="group-meta">${meta}</span></summary>${body}</details>`);
+  return shown;
+}
+function renderAlert(systems = []) {
+  const host = $('run-alert');
+  if (state.project !== alertProject) {
+    alertProject = state.project;
+    previousAlerts = new Map(); runAlert = null;
+  }
+  const idleById = new Map(systems.map(({ id, sum }) => [id, sum.idle]));
+  const seen = new Map();
+  for (const { run, status } of view.sorted) {
+    const before = previousAlerts.get(run.id);
+    const idle = idleById.get(run.id);
+    seen.set(run.id, { code: status.code, idle: idle ?? before?.idle });
+    if (!before) continue;
+    const transition = before.code !== status.code && ['fail', 'stale'].includes(status.state) ? status.code : '';
+    const code = transition || (idle && before.idle === false ? 'IDLE' : '');
+    if (code) runAlert = { id: run.id, code, name: displayName(run) };
+  }
+  previousAlerts = seen;
+  if (runAlert && !state.runs.has(runAlert.id)) runAlert = null;
+  host.hidden = !runAlert;
+  setHtml(host, runAlert ? `<a href="${link(state.project, [runAlert.id])}">${e(runAlert.code)} · ${e(runAlert.name)}</a><button type="button" data-action="dismiss-alert" aria-label="Dismiss run alert">×</button>` : '');
 }
 function mediaFields() {
   const fields = new Map();
@@ -621,8 +815,8 @@ function renderMediaField(field, fields = null) {
     const pieces = Object.entries(shown.images || {}).filter(([, image]) => image).map(([role, image]) => {
       const url = safeMediaUrl(image, media), tag = role === 'media' ? '' : `<span class="t-label">${e(role)}</span>`;
       if (!url) return `${tag}<p class="media-missing hatch">Media file unavailable.</p>`;
-      if (/\.(mp4|webm)$/i.test(image.file_path || '')) return `${tag}<video controls playsinline preload="metadata" src="${e(url)}" aria-label="${e(label)}"></video>`;
-      return `${tag}<button type="button" class="media-img" data-view="${e(url)}" data-title="${e(label)}" aria-label="Enlarge ${e(label)}"><img src="${e(url)}" alt="${e(label)}" decoding="async"></button>`;
+      if (/\.(mp4|webm)$/i.test(image.file_path || '')) return `${tag}<video controls playsinline preload="none" src="${e(url)}" aria-label="${e(label)}"></video>`;
+      return `${tag}<button type="button" class="media-img" data-view="${e(url)}" data-title="${e(label)}" aria-label="Enlarge ${e(label)}"><img src="${e(url)}" alt="${e(label)}" loading="lazy" decoding="async"></button>`;
     }).join('');
     const firstUrl = safeMediaUrl(Object.values(shown.images || {})[0], media);
     const frame = shown.context?.frame !== undefined ? ` · frame ${e(shown.context.frame)}` : '';
@@ -660,12 +854,33 @@ function renderToolbar() {
   for (const button of el.toolbar.querySelectorAll('[data-scale]')) button.setAttribute('aria-pressed', String(button.dataset.scale === state.scale));
   for (const button of el.toolbar.querySelectorAll('[data-smooth]')) button.setAttribute('aria-pressed', String(Number(button.dataset.smooth) === Number(state.smooth)));
 }
-function render(timed = false) {
+function renderClock() {
+  const clock = now();
+  renderSync();
+  // An age update keeps existing nodes, focus and scroll position.
+  for (const node of visibleAges) updateAge(node, clock);
+  const changed = view.sorted.some(({ run, status }) => {
+    const next = statusOf(run, clock);
+    return next.state !== status.state || next.code !== status.code || next.scheduler !== status.scheduler;
+  });
+  if (changed && !pointerDown) {
+    render();
+    loadSelected().then((loaded) => { if (loaded) render(); }).catch(() => {});
+  } else if (view.ids.length) {
+    renderHead(true);
+    const minute = Math.floor(clock / 60_000);
+    if (state.sig.systemMinute !== minute) {
+      state.sig.systemMinute = minute;
+      renderAlert(renderSystem());
+    }
+  }
+}
+function render() {
   view = computeView();
   document.body.classList.toggle('show-detail', view.route.detail);
-  renderProjects(); renderSync(); renderList(timed); renderHead(timed);
-  if (timed) return;
-  renderToolbar(); renderSystem(); renderMetrics();
+  renderProjects(); renderSync(); renderList(false); renderHead(false);
+  renderToolbar(); renderAlert(renderSystem()); renderMetrics();
+  renderExports();
   if (view.ids.length) { renderMedia(); renderConfig(); } else { part.media.innerHTML = ''; part.config.innerHTML = ''; state.sig.media = state.sig.config = null; }
   const first = view.ids.length === 1 ? state.runs.get(view.ids[0]) : null;
   document.title = `${first ? `${view.status.get(first.id)?.live ? '▶ ' : ''}${displayName(first)} · ` : view.multi ? `${view.ids.length} runs · ` : ''}Runs`;
@@ -673,7 +888,7 @@ function render(timed = false) {
 
 // ---------- interaction ----------
 /** Zoom every step chart to the same step range (null: all steps). */
-function setRange(range) { state.xRange = range; render(); }
+function setRange(range) { state.xRange = range; state.exact.clear(); render(); }
 let followFrame = 0;
 function setHover(step) {
   const changed = state.hover !== step;
@@ -701,6 +916,17 @@ function openZoom(key) {
   for (const node of el.zoomTile.querySelectorAll('[data-stepper]')) syncStepper(node);
   zoomChart.sig = model.sig; zoomChart.update(model);
   el.zoom.showModal();
+  renderExports();
+  if (!curve) loadExact(key);
+}
+function renderExports() {
+  const key = zoomChart?.key;
+  const files = state.generation && key && !zoomChart.curve ? view.ids.filter((id) => state.datas.get(id)?.series.has(key)) : [];
+  setHtml($('zoom-exports'), files.map((id) => {
+    const url = data.exportUrl(state.project, id, key, state.xRange);
+    const label = files.length > 1 ? `CSV · ${displayName(state.runs.get(id))}` : 'EXPORT CSV';
+    return `<a href="${e(url)}" download>${e(label)}</a>`;
+  }).join(''));
 }
 function togglePick(id) {
   let ids = view.following ? (view.ids.includes(id) ? [id] : [...view.ids, id]) : view.ids.includes(id) ? view.ids.filter((other) => other !== id) : [...view.ids, id];
@@ -825,10 +1051,12 @@ document.addEventListener('click', (event) => {
   const pin = event.target.closest('[data-pin]')?.dataset.pin;
   if (pin !== undefined) { const l = layout(); l.pinned = l.pinned.includes(pin) ? l.pinned.filter((key) => key !== pin) : [...l.pinned, pin]; saveLayout(); render(); return; }
   const action = event.target.closest('[data-action]')?.dataset.action;
-  if (action === 'clear-search') { state.query = el.search.value = ''; render(); }
+  if (action === 'clear-search') { state.query = el.search.value = ''; state.listLimit = 200; render(); }
   if (action === 'clear-filter') { state.filter = el.filter.value = ''; render(); }
   if (action === 'clear-picks') { remember([]); location.hash = link(state.project); }
   if (action === 'older') { state.showOlder = !state.showOlder; render(); }
+  if (action === 'more-runs') { state.listLimit += 200; render(); }
+  if (action === 'dismiss-alert') { runAlert = null; renderAlert(); }
   if (action === 'reset-layout') { const all = load(LAYOUT_KEY, {}); delete all[state.project]; save(LAYOUT_KEY, all); state.layout = null; render(); }
   if (action === 'side') toggleSide();
   if (action === 'unzoom') setRange(null);
@@ -849,7 +1077,7 @@ el.zoom.addEventListener('close', () => { zoomChart = null; el.zoomTile.replaceC
 el.viewer.addEventListener('close', () => { el.viewerImg.removeAttribute('src'); });
 $('theme').addEventListener('click', () => { state.theme = { system: 'light', light: 'dark', dark: 'system' }[state.theme] || 'system'; save('runs.live.theme', state.theme); applyTheme(); });
 el.project.addEventListener('change', () => { location.hash = link(el.project.value); });
-el.search.addEventListener('input', () => { state.query = el.search.value; render(); });
+el.search.addEventListener('input', () => { state.query = el.search.value; state.listLimit = 200; render(); });
 el.filter.addEventListener('input', () => { state.filter = el.filter.value; render(); });
 el.groups.addEventListener('change', (event) => {
   // (Media steps are chosen with the step bar; see the input handler.)
@@ -885,18 +1113,28 @@ el.list.addEventListener('pointerover', (event) => {
   prefetch = { id, timer: setTimeout(() => { if (!view.ids.includes(id)) loadRun(id).catch(() => {}); }, 120) };
 });
 el.list.addEventListener('pointerleave', () => { clearTimeout(prefetch?.timer); prefetch = null; });
-setInterval(() => { if (!document.hidden) render(true); }, 1000);
+setInterval(() => { if (!document.hidden) renderClock(); }, 1000);
 
 new ResizeObserver(() => document.documentElement.style.setProperty('--toolbar-h', `${el.toolbar.hidden ? 0 : el.toolbar.offsetHeight}px`)).observe(el.toolbar);
 
 // ---------- boot ----------
 applyTheme();
 document.body.classList.toggle('side-collapsed', state.sideCollapsed);
-try { const response = await fetch('./runs.config.json'); if (response.ok) options = (await response.json()).live || {}; } catch { /* defaults */ }
-data.mediaDir().then((dir) => { media.mediaDir = dir; render(); }).catch(() => {});
+const loadOptions = fetch('./runs.config.json').then(async (response) => {
+  if (response.ok) options = (await response.json()).live || {};
+}).catch(() => {});
 // Draw from the saved copy (if any) before the first network round trip.
-if (await restoreSnapshot(route().project || (demo ? null : load('runs.live.project', null)))) { noteSelection(); render(); }
-try { await loadProjects(); } catch (error) { state.error = error.message || String(error); }
+const initialProject = route().project || (demo ? null : load('runs.live.project', null));
+if (await restoreSnapshot(initialProject)) { noteSelection(); render(); }
+const firstProjects = loadProjects().then(() => {
+  if (state.project && !state.loadedRuns && !state.projects.some((item) => item.name === state.project)) {
+    openProject(null); chooseProject(); noteSelection(); render(); tick();
+  } else renderProjects();
+}).catch((error) => { state.error = error.message || String(error); });
+data.mediaDir().then((dir) => { media.mediaDir = dir; render(); }).catch(() => {});
+await loadOptions;
+if (!demo && route().project && !state.project && !state.projectsAt) openProject(route().project);
+if (!state.project) await firstProjects;
 chooseProject();
 noteSelection();
 render();

@@ -22,10 +22,12 @@ class TrainingRun:
                  token_file=None, cluster=None, metrics=None, primary_metric=None,
                  total_steps=None, logical_run_id=None, resume=None, code_revision=None,
                  rank=None, upload=True, max_bytes=100*1024*1024, uploader_python=None,
-                 max_media_file_bytes=256*1024*1024, max_media_bytes=1024**3):
+                 max_media_file_bytes=256*1024*1024, max_media_bytes=1024**3, system_interval=10,
+                 sync_every=1):
         self.process = None
         self.error = None
         self.writer = None
+        self.system = None
         self.last_step = 0
         self.enabled = (int(os.environ.get('RANK', os.environ.get('SLURM_PROCID', '0')))
                         if rank is None else rank) == 0
@@ -76,11 +78,17 @@ class TrainingRun:
         try:
             self.writer = ScalarJournal(self.directory, project=project, name=name,
                 config=selected, destination=self.destination, logical_run_id=logical_run_id,
-                rank=0, max_bytes=max_bytes)
+                rank=0, max_bytes=max_bytes, sync_every=sync_every)
             event = {'_event/attempt': 1, '_attempt/resume_step': self.last_step}
             if job and job.isdigit():
                 event['_attempt/job_id'] = int(job)
             self.log(event, step=self.last_step)
+            if system_interval is not None:
+                # CPU/RAM/GPU samples for the viewer's SYSTEM panel. A sampling
+                # problem only warns; it never marks the training record failed.
+                from agent.runs_system import SystemSampler
+                self.system = SystemSampler(self.directory, interval=system_interval,
+                    on_error=lambda message: warnings.warn('Runs: ' + message + '; training continues.', RuntimeWarning)).start()
             self._start_worker()
         except OSError as exc:
             self._fail('local recording unavailable: ' + type(exc).__name__)
@@ -195,6 +203,8 @@ class TrainingRun:
     def finish(self, outcome='completed', *, wait_seconds=3):
         if not self.enabled or not self.writer or self.writer.closed:
             return
+        if self.system:
+            self.system.stop()
         # Start before closing, in case a previous uploader exited unexpectedly.
         self._start_worker()
         if not self.writer.finish(outcome):

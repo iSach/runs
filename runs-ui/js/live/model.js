@@ -17,6 +17,7 @@ export const time = (value) => {
 };
 export const hiddenKey = (key) => key.startsWith('_') || key.startsWith('monitor/');
 export const slurmOf = (config) => config?.runs_slurm || config?._slurm || {};
+export const activityAt = (run) => run.lastProducedAt ?? run.lastAt;
 
 /** Runs are named `<cluster>-<job>-<experiment>`; the shared prefix hides the useful part. */
 export function displayName(run) {
@@ -52,7 +53,7 @@ export function duration(ms) {
  */
 export function runStatus(run, now = Date.now(), sched = null, options = {}) {
   const floor = (options.liveMinutes ?? 5) * 60000, cap = (options.liveMaxMinutes ?? 45) * 60000;
-  const lastAt = time(run.lastAt), firstAt = time(run.firstAt);
+  const lastAt = time(activityAt(run)), firstAt = time(run.firstProducedAt ?? run.firstAt);
   const gap = lastAt !== null && firstAt !== null && run.rows > 1 ? (lastAt - firstAt) / (run.rows - 1) : 0;
   const fresh = lastAt !== null && now - lastAt <= Math.min(cap, Math.max(floor, 3 * gap));
   const job = slurmOf(run.config).job_id;
@@ -66,7 +67,10 @@ export function runStatus(run, now = Date.now(), sched = null, options = {}) {
   }
   if (observed && TERMINAL.has(observed)) return { state: observed === 'COMPLETED' ? 'done' : 'fail', code: CODE[observed] || observed, live: false, scheduler: observed };
   if (observed && schedFresh) {
-    if (observed === 'PENDING' || observed === 'CONFIGURING') return { state: 'queue', code: 'QUEUED', live: false, scheduler: observed };
+    if (observed === 'PENDING' || observed === 'CONFIGURING') {
+      if (fresh && lastAt > sched.observedAt) return { state: 'run', code: 'LIVE', live: true, scheduler: observed };
+      return { state: 'queue', code: 'QUEUED', live: false, scheduler: observed };
+    }
     if (observed === 'RUNNING' || observed === 'COMPLETING') return fresh ? { state: 'run', code: 'LIVE', live: true, scheduler: observed } : { state: 'stale', code: 'STALE', live: true, scheduler: observed };
   }
   if (fresh) return { state: 'run', code: 'LIVE', live: true, scheduler: null };
@@ -76,7 +80,7 @@ export function runStatus(run, now = Date.now(), sched = null, options = {}) {
 const ENDING = { FAILED: 'it failed', TIMEOUT: 'time limit reached', OUT_OF_MEMORY: 'out of memory', CANCELLED: 'cancelled', NODE_FAIL: 'node failure', PREEMPTED: 'preempted' };
 /** One plain sentence saying what a run's status means (hover text and the detail view). */
 export function statusText(status, run, now = Date.now()) {
-  const age = time(run.lastAt) === null ? null : ageShort(run.lastAt, now);
+  const age = time(activityAt(run)) === null ? null : ageShort(activityAt(run), now);
   if (status.source === 'script') {
     return { completed: 'The training script reported it completed.', failed: 'The training script stopped on an error.',
       interrupted: 'The training script was interrupted (Ctrl-C or an exit call).' }[status.outcome];
@@ -106,6 +110,8 @@ export function mergeAggregate(runs, rows) {
     if (Number.isFinite(row.steps)) run.steps = Math.max(run.steps || 0, row.steps);
     if (row.last_ts && (!run.lastAt || row.last_ts > run.lastAt)) run.lastAt = row.last_ts;
     if (row.first_ts && (!run.firstAt || row.first_ts < run.firstAt)) run.firstAt = row.first_ts;
+    if (Number.isFinite(row.last_produced) && row.last_produced > 0) run.lastProducedAt = Math.max(run.lastProducedAt ?? 0, row.last_produced * 1000);
+    if (Number.isFinite(row.first_produced) && row.first_produced > 0) run.firstProducedAt = Math.min(run.firstProducedAt ?? Infinity, row.first_produced * 1000);
     if (Number.isFinite(row.outcome)) run.outcome = row.outcome;
   }
   return cursor;
@@ -125,7 +131,8 @@ export function ingestRows(data, rows) {
     const metrics = parseMetrics(row.metrics);
     data.lastId = Math.max(data.lastId, row.id || 0); data.rows++;
     // Recent (step, time) pairs for the step rate behind the ETA.
-    const at = time(row.timestamp);
+    const produced = metrics['monitor/produced_unix'];
+    const at = Number.isFinite(produced) && produced > 0 ? produced * 1000 : time(row.timestamp);
     if (at !== null && Number.isFinite(row.step) && (!data.marks.length || at >= data.marks.at(-1).at)) { data.marks.push({ step: row.step, at }); if (data.marks.length > 600) data.marks.splice(0, data.marks.length - 400); }
     let hasMedia = false;
     for (const [key, value] of Object.entries(metrics)) {
@@ -147,6 +154,7 @@ export function ingestRows(data, rows) {
       if (last && row.step <= last.step) series.ordered = false;
       series.points.push({ step: row.step, value, t: row.timestamp });
       series.clean = null;
+      series.revision = (series.revision || 0) + 1;
     }
     if (hasMedia) for (const record of previewRecords({ rows: [{ ...row, metrics }] })) {
       const id = record.id || `${row.id}:${record.field}`;
@@ -169,9 +177,12 @@ function curveRecord(value, row) {
 export function recordAt(records, step) {
   if (!records?.length) return null;
   if (step === null || step === undefined) return records.at(-1);
-  let pick = records[0];
-  for (const record of records) { if (record.step <= step) pick = record; else break; }
-  return pick;
+  let lo = 0, hi = records.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (records[mid].step <= step) lo = mid + 1; else hi = mid;
+  }
+  return records[Math.max(0, lo - 1)];
 }
 
 /** Points in step order; a step logged twice (resume) keeps the most recently received value. */
@@ -288,20 +299,24 @@ export function progressOf(run, data, now = Date.now(), live = false) {
 
 // ---------- run list days ----------
 const DAY = 86400000;
+const dayFormat = { weekday: 'short', day: '2-digit', month: 'short' };
+const shortDay = new Intl.DateTimeFormat('en-GB', dayFormat);
+const extendedDay = new Intl.DateTimeFormat('en-GB', { ...dayFormat, year: 'numeric' });
 const dayStart = (ms) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
 /** TODAY, YESTERDAY, or e.g. "SUN 09 NOV", in the viewer's time zone. */
 export function dayLabel(ms, now = Date.now()) {
   const days = Math.round((dayStart(now) - dayStart(ms)) / DAY);
   if (days === 0) return 'TODAY';
   if (days === 1) return 'YESTERDAY';
-  return new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', ...(new Date(ms).getFullYear() !== new Date(now).getFullYear() ? { year: 'numeric' } : {}) }).replaceAll(',', '').toUpperCase();
+  const format = new Date(ms).getFullYear() === new Date(now).getFullYear() ? shortDay : extendedDay;
+  return format.format(ms).replaceAll(',', '').toUpperCase();
 }
 /**
  * The week of days shown open: the seven days ending today, or, when nothing
  * happened this week, the seven days ending on the newest run's day.
  */
 export function openSince(times, now = Date.now()) {
-  const newest = Math.min(now, Math.max(...times.filter(Number.isFinite), -Infinity));
+  const newest = Math.min(now, times.reduce((last, at) => Number.isFinite(at) ? Math.max(last, at) : last, -Infinity));
   const anchor = Number.isFinite(newest) && dayStart(newest) < dayStart(now) - 6 * DAY ? newest : now;
   return dayStart(anchor) - 6 * DAY;
 }

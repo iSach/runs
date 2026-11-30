@@ -162,12 +162,12 @@ def parse_squeue(text, now):
     return jobs
 
 
-def observe(user, now=None, runner=subprocess.run):
+def observe(user, now=None, runner=subprocess.run, *, accounting_days=7):
     now = time.time() if now is None else now
     row = {'agent/heartbeat': 1, 'agent/version': 1, 'agent/observed_unix': now}
     queries = [
         ['squeue', '-u', user, '-h', '-o', '%i|%T|%r|%M|%l|%V'],
-        ['sacct', '-u', user, '-S', 'now-7days', '-n', '-P', '-X', '-o', 'JobIDRaw,State,ExitCode,Elapsed,Timelimit,Reason,Submit,Start,End,ReqTRES,AllocTRES'],
+        ['sacct', '-u', user, '-S', f'now-{accounting_days}days', '-n', '-P', '-X', '-o', 'JobIDRaw,State,ExitCode,Elapsed,Timelimit,Reason,Submit,Start,End,ReqTRES,AllocTRES'],
     ]
     try:
         current = runner(queries[0], capture_output=True, text=True, timeout=8, check=True).stdout
@@ -175,11 +175,12 @@ def observe(user, now=None, runner=subprocess.run):
         jobs = parse_sacct(history, now)
         for job, values in parse_squeue(current, now).items():
             jobs[job] = {**jobs.get(job,{}), **values}
-        try:
-            estimates = runner(['squeue','--start','-u',user,'-h','-o','%i|%P|%S'], capture_output=True,text=True,timeout=8,check=True).stdout
-            parse_estimates(estimates,jobs,now)
-        except (OSError, ValueError, subprocess.SubprocessError):
-            pass  # Optional, site-dependent estimate.
+        if any(job['state'] == STATES['PENDING'] for job in jobs.values()):
+            try:
+                estimates = runner(['squeue','--start','-u',user,'-h','-o','%i|%P|%S'], capture_output=True,text=True,timeout=8,check=True).stdout
+                parse_estimates(estimates,jobs,now)
+            except (OSError, ValueError, subprocess.SubprocessError):
+                pass  # Optional, site-dependent estimate.
         try:
             shares = runner(['sshare','-u',user,'-h','-P','-o','User,FairShare'], capture_output=True,text=True,timeout=8,check=True).stdout
             fairshare = parse_fairshare(shares,user)

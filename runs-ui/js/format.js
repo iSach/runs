@@ -1,7 +1,9 @@
+const integer = new Intl.NumberFormat('en-US');
+
 export function formatStep(value) {
   if (!Number.isFinite(value)) return '—';
   const magnitude = Math.abs(value);
-  if (magnitude < 1000) return new Intl.NumberFormat('en-US').format(value);
+  if (magnitude < 1000) return integer.format(value);
   const scale = magnitude >= 1e6 ? 1e6 : 1e3;
   return `${Number((value / scale).toFixed(1))}${scale === 1e6 ? 'M' : 'k'}`;
 }

@@ -3,14 +3,22 @@
 // at once on the next visit, then catch up incrementally. Failures (private
 // mode, quota, blocked storage) simply mean no saved copy.
 const DB = 'runs-live', STORE = 'snapshots', VERSION = 1;
+const RECENT = '@recent', LIMIT = 8;
+let connection;
 
 function database() {
-  return new Promise((resolve, reject) => {
+  connection ||= new Promise((resolve, reject) => {
     const request = indexedDB.open(DB, VERSION);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => { db.close(); connection = null; };
+      db.onclose = () => { connection = null; };
+      resolve(db);
+    };
     request.onerror = () => reject(request.error);
-  });
+  }).catch((error) => { connection = null; throw error; });
+  return connection;
 }
 
 export async function readSnapshot(key) {
@@ -29,7 +37,13 @@ export async function writeSnapshot(key, value) {
     const db = await database();
     await new Promise((resolve) => {
       const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).put(value, key);
+      const store = tx.objectStore(STORE), recent = store.get(RECENT);
+      recent.onsuccess = () => {
+        const keys = [key, ...(recent.result || []).filter((item) => item !== key)];
+        store.put(value, key);
+        store.put(keys.slice(0, LIMIT), RECENT);
+        for (const expired of keys.slice(LIMIT)) store.delete(expired);
+      };
       tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
     });
   } catch { /* no saved copy */ }

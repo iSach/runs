@@ -180,7 +180,8 @@ Derived state, first match wins:
 | 1 | last known SCHED is terminal: COMPLETED | `done` | `DONE` |
 | 2 | last known SCHED terminal: FAILED, TIMEOUT, OUT_OF_MEMORY, CANCELLED, NODE_FAIL, PREEMPTED | `fail` | `TIMEOUT`, `OOM`, `FAILED`… (Slurm's word) |
 | 3 | cluster row missing or older than `syncLostMin` | `unk` | `NO DATA` |
-| 4 | SCHED = PENDING / CONFIGURING | `queue` | `QUEUE` |
+| 4a | SCHED = PENDING / CONFIGURING and fresh PROG arrived after that observation | `run` | — |
+| 4b | SCHED = PENDING / CONFIGURING otherwise | `queue` | `QUEUE` |
 | 5 | SCHED = RUNNING / COMPLETING and PROG not fresh | `stale` | `STALE` |
 | 6 | SCHED = RUNNING / COMPLETING | `run` | — |
 | 7 | job id unknown to the agent (fresh row, no key) | `unk` | `NO JOB` |
@@ -207,7 +208,7 @@ Grouping in lists: **Needs a look** (`fail` → `stale` → `unk`), **Running** 
 
 - `m` metric tab, `step` selected step, `x=1` expanded chart open, `range` ∈ {1, 0.5, 0.2}, `y` ∈ {auto, lin, log}.
 - Selection, range and scale **persist across metric tabs** and when jumping from compare → run (carry `step`).
-- Compare picks + their style slots (0–3) persist in `localStorage` (`runs.compare`), wrapped in try/catch.
+- Compare picks + their style slots (0–7) persist in `localStorage` (`runs.compare`), wrapped in try/catch.
 - Returning to the overview restores its scroll position.
 - Theme: follows `prefers-color-scheme`; manual override stored in `localStorage` (`runs.theme`) and applied as `data-theme` on `<html>`.
 
@@ -295,6 +296,10 @@ Compare style slots (fixed per run while picked; freed on removal):
 | 1 | `7 3` | circle | `#004488` | `#7FB2FF` |
 | 2 | `1.5 3` round caps | diamond | `#BB5566` | `#FF8A80` |
 | 3 | `9 3 2 3` | hollow square | `#997700` | `#FFD54F` |
+| 4 | `5 2 5 8` | triangle | `#009988` | `#5CCFB8` |
+| 5 | `12 3 2 3 2 3` | hollow circle | `#AA3377` | `#E59AE5` |
+| 6 | `18 5` | hollow diamond | `#CC5500` | `#FFA05C` |
+| 7 | `1.5 2.5 1.5 7` round caps | plus | `#332288` | `#A99CFF` |
 
 ### 7.6 Desktop (≥ 1024 px)
 - Header bar: `RUNS EXPERIMENT MONITOR` · search · fleet bar (stretches) · cluster sync · `upd hh:mm:ss`.
@@ -323,7 +328,7 @@ Compare style slots (fixed per run while picked; freed on removal):
 ## 9. Visual system
 
 ### 9.1 Tokens
-Use `styles/tokens.css` as-is. Every color in CSS must be a `var(--…)`; JS reads computed values only for SVG strokes of compare series (`--series-0..3`).
+Use `styles/tokens.css` as-is. Every color in CSS must be a `var(--…)`; JS reads computed values only for SVG strokes of compare series (`--series-0..7`).
 
 ### 9.2 Textures (state)
 | State | Texture | Code chip |

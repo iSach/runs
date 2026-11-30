@@ -7,6 +7,14 @@ function read(key, fallback) { try { return JSON.parse(localStorage.getItem(key)
 function write(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode or quota */ } }
 export const keyFor = (project, id) => JSON.stringify([project, id]);
 
+async function batchRuns(records, size, read) {
+  const result = [];
+  for (let start = 0; start < records.length; start += size) {
+    result.push(...await read(records.slice(start, start + size)));
+  }
+  return result;
+}
+
 export class Store {
   constructor(api, { demo = false, config = {} } = {}) {
     this.preferences = preferenceStore({demo});
@@ -47,17 +55,27 @@ export class Store {
       }));
       const runsByProject = await Promise.all(projects.map(async (project) => {
         const [records, configs] = await Promise.all([this.api.getRunsForProject(project), this.api.getRunConfigs(project)]);
-        let systems = [], systemError = false;
-        try { systems = records.length ? await this.api.getSystemLogsBatch(project,records,720) : []; }
-        catch { systemError = true; }
-        const systemById = new Map(systems.map((item) => [item.run_id,item.logs]));
-        return Promise.all(records.map(async (record) => {
+        const [systems, logs] = await Promise.all([
+          batchRuns(records, 64, (chunk) => this.api.getSystemLogsBatch(project, chunk, 720)).catch(() => null),
+          batchRuns(records, 8, async (chunk) => {
+            if (this.api.getLogsBatch) {
+              const rows = await this.api.getLogsBatch(project, chunk).catch(() => null);
+              if (rows?.length === chunk.length) return rows;
+            }
+            return Promise.all(chunk.map(async (record) => ({ run_id: record.id,
+              logs: await this.api.getLogs(project, record.name, record.id, true) })));
+          }),
+        ]);
+        const systemError = !systems;
+        const systemById = new Map((systems || []).map((item) => [item.run_id,item.logs]));
+        const logsById = new Map(logs.map((item) => [item.run_id, item.logs]));
+        return records.map((record) => {
           const config = { ...(configs[record.id] ?? {}) };
           // Trackio includes the launch command in configs, which may contain
           // secrets; do not retain it in the browser's offline snapshot.
           delete config._Command;
-          return { project, ...record, config, logs: await this.api.getLogs(project, record.name, record.id, true), systemLogs:systemById.get(record.id) || [], systemError };
-        }));
+          return { project, ...record, config, logs: logsById.get(record.id) || [], systemLogs:systemById.get(record.id) || [], systemError };
+        });
       }));
       const snapshotAt = this.demo ? Date.parse('2026-11-02T16:00:00Z') : Date.now();
       this.data = { projects, scheduler, runs: runsByProject.flat(), snapshotAt };

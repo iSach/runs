@@ -16,6 +16,7 @@
         <label class="field"><span class="t-label">PROJECT</span><select id="project" aria-label="Project"></select></label>
         <label class="field search"><span aria-hidden="true">/</span><input id="search" type="search" placeholder="Search runs" aria-label="Search runs" autocomplete="off"></label>
       </header>
+      <div id="run-alert" class="run-alert" role="status" hidden></div>
       <div class="list-head t-label" aria-hidden="true"><span>RUN</span><span id="list-metric" class="list-metric"></span><span>STEP</span><span>LAST</span><span>CMP</span></div>
       <div id="list" class="list"><div class="loading tx-loading">SYNCING…</div></div>
       <div id="pickbar" class="pickbar" hidden></div>
@@ -36,7 +37,7 @@
       <div id="groups" class="groups"></div>
     </main>
   </div>
-  <dialog id="zoom" class="zoom" aria-label="Enlarged chart" autofocus><div class="dialog-head"><strong id="zoom-title"></strong><button type="button" data-close>CLOSE ×</button></div><div id="zoom-tile"></div></dialog>
+  <dialog id="zoom" class="zoom" aria-label="Enlarged chart" autofocus><div class="dialog-head"><strong id="zoom-title"></strong><button type="button" data-close>CLOSE ×</button></div><div id="zoom-tile"></div><div id="zoom-exports" class="zoom-exports"></div></dialog>
   <dialog id="viewer" class="viewer" aria-label="Enlarged media" autofocus><div class="dialog-head"><strong id="viewer-title"></strong><button type="button" data-close>CLOSE ×</button></div><img id="viewer-img" alt=""></dialog>
   <script type="module" src="./js/live/main.js"></script>
   <script type="module" src="./js/live/account.js"></script>

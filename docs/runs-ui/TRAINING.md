@@ -32,11 +32,14 @@ dataset version, resolution and forecast horizon where relevant. Unit `1` means
 dimensionless; an omitted unit means unknown. Directions are `min` or `max`;
 arbitrary metrics have no inferred optimization goal.
 
-Disk write errors and size exhaustion warn once and populate `run.error`; they
-do not change the trainer's exit code. Filesystem latency still belongs to the
-producer and must be measured on the research filesystem. Finish waits at most
-five seconds for the uploader (three by default), then retains pending records.
-The recorded Python outcome never marks a run ended in the UI; Slurm owns that.
+Disk write errors and size exhaustion warn once and populate `run.error`. Training
+continues. By default, every scalar log syncs to disk before returning. For
+high-frequency logging, set `sync_every=100` to sync every 100 scalar records and
+on a normal finish. A crash can lose up to 99 records that have yet to sync or
+reach the server. Measure the overhead on your training filesystem.
+Finish waits up to five seconds for the uploader (three by default) and keeps
+pending records on disk. The dashboard displays an attempt's reported outcome
+and also shows the Slurm state when available.
 
 Recover pending data after a network outage or killed job, on a login node with
 the same checkout and credential file:
@@ -45,6 +48,12 @@ the same checkout and credential file:
 python -m agent.runs_training_upload /persistent/runs/attempt-001 \
   --token-file ~/.config/runs/write-token --drain
 ```
+
+Check pending bytes without a credential using the same command with `--status`
+in place of `--token-file … --drain`. To recover multiple attempts, schedule a
+periodic pass on a login node using the journal root and `--spool` with the
+token file. Each pass makes bounded progress per attempt. Add `--status` to
+`--spool` for the pending bytes across all attempts.
 
 Acknowledgements require exact remote event IDs, steps, metrics and config.
 Re-running recovery is safe after a lost response. The credential is read only
@@ -128,3 +137,23 @@ value; a lost response is replayed without duplicates
 so prefer a few hundred points at your evaluation cadence over 5000 points at
 every step.
 
+
+## CPU, RAM and GPU samples
+
+`TrainingRun` samples the machine every 10 seconds in a background thread and
+the viewer shows the result in the run's SYSTEM panel. Pass
+`system_interval=30` to sample less often, or `system_interval=None` to turn it
+off. Nothing needs installing: CPU is read from `/proc/stat` for the cores the
+job may use, RAM from the job's memory cgroup when it has a limit (otherwise the
+whole node), and GPUs from `nvidia-smi`, restricted to `CUDA_VISIBLE_DEVICES`.
+Key names match Trackio's own monitors. A reading that is unavailable is left
+out, never reported as zero. Only rank 0 samples, so a multi-node job shows the
+first node only.
+
+Samples go to their own fsync'd manifest (`system.jsonl`, at most 64 MiB) and
+never block scalars. A sampling problem only warns; it does not set
+`run.error`. The uploader sends them with `bulk_log_system` under a stable log
+ID and advances its checkpoint only after the server returns exactly those rows;
+a lost response is replayed without duplicates (`tests/runs_system_probe.py`).
+Real GPU readings are not yet checked on each cluster; run one short GPU job
+and confirm the panel before relying on it.

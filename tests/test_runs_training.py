@@ -58,6 +58,20 @@ class TrainingIntegrationTests(unittest.TestCase):
             self.assertIn('budget', run.error)
             self.assertEqual(len(notices), 1)
 
+    def test_batched_journal_syncs_groups_and_finish(self):
+        with tempfile.TemporaryDirectory() as tmp, patch('client.journal.os.fsync') as sync:
+            with TrainingRun(project='science', name='trial', directory=Path(tmp)/'run',
+                    config={}, destination='https://offline.example.test', upload=False,
+                    system_interval=None, sync_every=3) as run:
+                # The header and directory are durable before the first log.
+                self.assertEqual(sync.call_count, 2)
+                run.log({'loss': .3}, step=1)
+                self.assertEqual(sync.call_count, 2)
+                run.log({'loss': .2}, step=2)
+                self.assertEqual(sync.call_count, 3)
+                run.log({'loss': .1}, step=3)
+            self.assertEqual(sync.call_count, 4)
+
 
 if __name__ == '__main__':
     unittest.main()

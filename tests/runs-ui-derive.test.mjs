@@ -15,6 +15,13 @@ test('scheduler states, stale and silence are honest', () => {
   assert.equal(run(2, 1, [], { scheduler: { state: 2, observedAt: now, error: true } }).code, 'NO DATA');
 });
 
+test('fresh progress after a pending or configuring observation shows the run as running', () => {
+  for (const state of [1, 11]) {
+    assert.equal(run(state, 2, [log(1)]).state, 'run');
+    assert.equal(run(state, 1, [log(2)]).state, 'queue');
+  }
+});
+
 test('terminal observations stay sticky, but old unconfirmed data cannot invent failure', () => {
   assert.equal(run(2, 20, [], { previousTerminal: 'TIMEOUT' }).code, 'TIMEOUT');
   assert.equal(run(4, 20).state, 'unk');

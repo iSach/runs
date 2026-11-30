@@ -37,13 +37,15 @@ class ObserverStore:
             CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS pending (id TEXT PRIMARY KEY, observed REAL NOT NULL, metrics TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, seen REAL NOT NULL, fields TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS jobs_seen ON jobs(seen);
         ''')
         self.identity = {'server':server, 'cluster':cluster, 'user':user}
         saved = self.get('identity')
         if saved is not None and saved != self.identity:
             self.db.close()
             raise RuntimeError('observer state belongs to another destination, user or cluster')
-        self.set('identity', self.identity)
+        if saved is None:
+            self.set('identity', self.identity)
         self.run_id = uuid.uuid5(uuid.NAMESPACE_URL, 'runs-observer-v2/' + json.dumps(self.identity, sort_keys=True)).hex
         self.config = {'runs_observer': {'version':2, 'cluster':cluster, 'user':user}}
         self.db.commit()
@@ -69,9 +71,12 @@ class ObserverStore:
             self.db.execute('DELETE FROM jobs WHERE seen < ?', (now-history_days*86400,))
             # Repeated terminal facts remain readable after sacct's seven-day
             # query window and do not require a browser-local terminal cache.
-            for job, seen, data in self.db.execute('SELECT id,seen,fields FROM jobs'):
+            terminal = ','.join('?' for _ in TERMINAL)
+            for job, seen, data in self.db.execute(
+                f"SELECT id,seen,fields FROM jobs WHERE json_extract(fields, '$.state') IN ({terminal})", tuple(TERMINAL)
+            ):
                 fields = json.loads(data)
-                if job not in jobs and fields.get('state') in TERMINAL:
+                if job not in jobs:
                     row.update({f'job/{job}/{key}':value for key,value in fields.items()})
                     row[f'job/{job}/observed_unix'] = seen
         data = json.dumps(row, separators=(',',':'), allow_nan=False)
@@ -161,7 +166,10 @@ def main(argv=None):
         try:
             now = time.time()
             if now >= store.get('next_observation', 0):
-                row = observe(args.user, now=now)
+                # The daily wider sweep catches corrections and restores a
+                # complete window after an outage. Routine ticks overlap a day.
+                full_sweep = now - store.get('last_full_accounting', 0) >= 86400
+                row = observe(args.user, now=now, accounting_days=7 if full_sweep else 1)
                 try:
                     store.enqueue(row)
                 except PendingCapacityError:
@@ -170,6 +178,8 @@ def main(argv=None):
                     print('Observer snapshot deferred: pending storage limit')
                     failed = True
                 failures = store.get('observation_failures',0)+1 if row.get('agent/error') else 0
+                if full_sweep and not failures:
+                    store.set('last_full_accounting', now)
                 store.set('observation_failures', failures)
                 store.set('last_observation',now)
                 store.set('next_observation',now + min(900,60*2**min(failures,4)) if failures else now+50)
