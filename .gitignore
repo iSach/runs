@@ -7,3 +7,5 @@ spool/
 *.sqlite*
 node_modules/
 fonts/
+.claude/worktrees/
+CLAUDE.local.md

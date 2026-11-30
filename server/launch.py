@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Run a loopback-only Trackio service without logging its write-token URL."""
+"""Run Trackio with the Runs interface without logging its write-token URL.
+
+It listens on TRACKIO_HOST (default 127.0.0.1). Never expose it directly:
+Trackio lets anyone read every project. deploy/Caddyfile puts sign-in in front.
+"""
 import os
 import stat
 from pathlib import Path
@@ -18,7 +22,7 @@ def main():
     from trackio.server import build_starlette_app_only
     import uvicorn
     app, _ = build_starlette_app_only(mcp_server=False)
-    uvicorn.run(app, host='127.0.0.1', port=int(os.environ.get('TRACKIO_PORT', '17860')), access_log=False, log_level='warning')
+    uvicorn.run(app, host=os.environ.get('TRACKIO_HOST', '127.0.0.1'), port=int(os.environ.get('TRACKIO_PORT', '17860')), access_log=False, log_level='warning')
 
 
 if __name__ == '__main__':

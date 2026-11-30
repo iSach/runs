@@ -1,0 +1,9 @@
+*
+!requirements.txt
+!server/launch.py
+!auth/runs_auth.py
+!auth/machine_auth.py
+!auth/static/
+!runs-ui/
+!deploy/runs.py
+runs-ui/fonts/*

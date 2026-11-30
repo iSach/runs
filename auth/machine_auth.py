@@ -43,9 +43,10 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--token-file', required=True)
+    parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=19092)
     args = parser.parse_args()
-    AuthServer(('127.0.0.1', args.port), args.token_file).serve_forever()
+    AuthServer((args.host, args.port), args.token_file).serve_forever()
 
 
 if __name__ == '__main__':

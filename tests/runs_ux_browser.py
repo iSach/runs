@@ -21,7 +21,7 @@ server = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, director
 threading.Thread(target=server.serve_forever, daemon=True).start()
 try:
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path=str(CHROME), headless=True, args=['--no-sandbox', '--disable-background-networking'])
+        browser = playwright.chromium.launch(executable_path=str(CHROME) if CHROME.exists() else None, headless=True, args=['--no-sandbox', '--disable-background-networking'])
         try:
             for width, height in ((390, 844), (1440, 900)):
                 page = browser.new_page(viewport={'width': width, 'height': height}, is_mobile=width == 390, has_touch=width == 390)

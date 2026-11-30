@@ -36,7 +36,7 @@ if [[ $tier == all ]]; then
   for probe in curves system training media observer ui; do
     step "${probe} probe" $py "tests/runs_${probe}_probe.py"
   done
-  step 'preview proxy' $py tests/runs_preview_proxy.py
+  step 'deploy proxy' $py tests/runs_deploy_proxy.py
   step 'classic ux browser' $py tests/runs_ux_browser.py
   step 'classic monitoring browser' $py tests/runs_monitoring_browser.py
 fi

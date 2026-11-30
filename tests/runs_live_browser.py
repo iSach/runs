@@ -33,7 +33,7 @@ def main():
             if ENGINE == 'webkit':
                 browser = playwright.webkit.launch(headless=True)
             else:
-                browser = playwright.chromium.launch(executable_path=str(CHROME), headless=True, args=['--no-sandbox', '--disable-background-networking'])
+                browser = playwright.chromium.launch(executable_path=str(CHROME) if CHROME.exists() else None, headless=True, args=['--no-sandbox', '--disable-background-networking'])
             errors = []
 
             def open_page(width, height, hash='', me=None):

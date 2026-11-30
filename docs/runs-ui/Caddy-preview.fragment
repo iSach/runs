@@ -1,8 +1,0 @@
-# Insertion inside runs.isach.be's existing authenticated `route`,
-# after forward_auth and before the existing Trackio API handlers.
-@runsPreviewRoot path /preview
-redir @runsPreviewRoot /preview/ 308
-handle_path /preview/* {
-    root * /home/sach/track/runs-ui
-    file_server
-}

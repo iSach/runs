@@ -1,0 +1,46 @@
+# Public entry point for Runs. Caddy gets a TLS certificate for RUNS_DOMAIN.
+# Trackio lets anyone read every project, so it is never exposed directly:
+#   - Requests that carry the upload token (training jobs, the Slurm observer)
+#     go to Trackio only after machine_auth.py has checked the token.
+#   - All other requests need a signed-in person (runs_auth.py), and they can
+#     only read: GET, HEAD and Trackio's read API.
+{$RUNS_DOMAIN} {
+	encode zstd gzip
+	route {
+		@upload header X-Trackio-Write-Token *
+		handle @upload {
+			forward_auth {$RUNS_BACKEND:runs}:19092 {
+				uri /verify
+			}
+			reverse_proxy {$RUNS_BACKEND:runs}:17860
+		}
+
+		# Sign-in pages and passkey endpoints. Public, so they come before the check below.
+		handle /auth/* {
+			reverse_proxy {$RUNS_BACKEND:runs}:19093
+		}
+		forward_auth {$RUNS_BACKEND:runs}:19093 {
+			uri /auth/verify
+			copy_headers Remote-User
+		}
+
+		@read_api {
+			method POST
+			path /api/get_* /api/list_artifacts /api/query_project
+		}
+		handle @read_api {
+			reverse_proxy {$RUNS_BACKEND:runs}:17860 {
+				header_up -Cookie
+				header_up -Authorization
+			}
+		}
+		@safe method GET HEAD
+		handle @safe {
+			reverse_proxy {$RUNS_BACKEND:runs}:17860 {
+				header_up -Cookie
+				header_up -Authorization
+			}
+		}
+		respond 403
+	}
+}

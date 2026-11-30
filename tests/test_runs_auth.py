@@ -22,7 +22,7 @@ ORIGIN = 'http://testserver'
 
 class FakeMailer:
     enabled = True
-    sender = 'Runs <runs@isach.be>'
+    sender = 'Runs <runs@example.org>'
 
     def __init__(self, fail=False):
         self.sent, self.fail = [], fail
@@ -297,8 +297,8 @@ class RunsAuthTest(unittest.TestCase):
         self.assertIn('me@example.org', c.get('/auth/account').text)
         self.sign_in('me@example.org', 'sach')
 
-    def test_smtp_message_comes_from_runs_at_isach_be(self):
-        mailer = runs_auth.Mailer(env={'RUNS_SMTP_HOST': 'smtp.example.org', 'RUNS_SMTP_USERNAME': 'u', 'RUNS_SMTP_PASSWORD': 'p'})
+    def test_smtp_message_comes_from_runs_at_the_site_domain(self):
+        mailer = runs_auth.Mailer(domain='runs.example.org', env={'RUNS_SMTP_HOST': 'smtp.example.org', 'RUNS_SMTP_USERNAME': 'u', 'RUNS_SMTP_PASSWORD': 'p'})
         with mock.patch.object(runs_auth.smtplib, 'SMTP') as smtp:
             mailer.send('dana@example.org', 'Subject', 'Body')
         server = smtp.return_value.__enter__.return_value
@@ -306,7 +306,7 @@ class RunsAuthTest(unittest.TestCase):
         server.starttls.assert_called_once()
         server.login.assert_called_once_with('u', 'p')
         message = server.send_message.call_args[0][0]
-        self.assertEqual((message['From'], message['To']), ('Runs <runs@isach.be>', 'dana@example.org'))
+        self.assertEqual((message['From'], message['To']), ('Runs <runs@runs.example.org>', 'dana@example.org'))
         with mock.patch.object(runs_auth.smtplib, 'SMTP', side_effect=OSError('refused')):
             with self.assertRaises(runs_auth.MailError):
                 mailer.send('dana@example.org', 'Subject', 'Body')

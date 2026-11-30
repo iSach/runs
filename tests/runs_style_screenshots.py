@@ -31,7 +31,7 @@ def main():
     picks = [{'key': json.dumps([project, item['id']], separators=(',', ':')), 'slot': i} for i, item in enumerate(records[:2])]
     try:
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(executable_path=str(CHROME), headless=True, args=['--no-sandbox', '--disable-background-networking'])
+            browser = playwright.chromium.launch(executable_path=str(CHROME) if CHROME.exists() else None, headless=True, args=['--no-sandbox', '--disable-background-networking'])
             try:
                 for width in (390, 1440):
                     for theme in ('light', 'dark'):

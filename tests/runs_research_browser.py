@@ -26,7 +26,7 @@ def main():
     threading.Thread(target=server.serve_forever,daemon=True).start()
     try:
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(executable_path=str(CHROME),headless=True,args=['--no-sandbox'])
+            browser = playwright.chromium.launch(executable_path=str(CHROME) if CHROME.exists() else None,headless=True,args=['--no-sandbox'])
             for width in (390,1440):
                 theme = 'light' if width == 390 else 'dark'
                 page = browser.new_page(viewport={'width':width,'height':900},has_touch=width==390,is_mobile=width==390,color_scheme=theme)

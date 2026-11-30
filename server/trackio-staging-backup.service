@@ -1,8 +1,0 @@
-[Unit]
-Description=Back up synthetic Trackio staging and its authentication state
-
-[Service]
-Type=oneshot
-WorkingDirectory=/home/sach/track
-ExecStart=/home/sach/track/.venv/bin/python /home/sach/track/scripts/backup_staging.py
-UMask=0077

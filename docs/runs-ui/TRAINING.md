@@ -11,8 +11,8 @@ from agent.runs_training import TrainingRun
 
 with TrainingRun(
     project="my-project", name="model-seed7", directory="/persistent/runs/attempt-001",
-    destination="https://ingest.runs.isach.be",
-    token_file="~/.local/share/trackio-staging/write-token", cluster="alan",
+    destination="https://runs.example.org",
+    token_file="~/.config/runs/write-token", cluster="mycluster",
     config={"seed": 7, "dataset": "dataset-v1", "resolution": "128x128"},
     code_revision="<commit used for training>", primary_metric="val/rmse",
     metrics={"val/rmse": {"unit": "K", "direction": "min"}}, total_steps=100000,
@@ -43,7 +43,7 @@ the same checkout and credential file:
 
 ```sh
 python -m agent.runs_training_upload /persistent/runs/attempt-001 \
-  --token-file ~/.local/share/trackio-staging/write-token --drain
+  --token-file ~/.config/runs/write-token --drain
 ```
 
 Acknowledgements require exact remote event IDs, steps, metrics and config.
@@ -100,8 +100,7 @@ The uploader verifies file bytes and the exact event before acknowledging;
 media failure does not block scalar delivery. Limits default to 256 MiB/file
 and 1 GiB unique media/attempt, configurable on `TrainingRun`. The producer uses
 only the standard library for this path. Viewer playback can be added later
-without re-uploading the data. See [RUSTY_JOB.md](RUSTY_JOB.md) for deployed job
-instructions, final flushing, recovery and current display limitations.
+without re-uploading the data.
 
 ## 1-D curves over steps
 

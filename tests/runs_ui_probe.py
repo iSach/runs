@@ -88,7 +88,7 @@ trackio.finish()
         if not CHROME.exists():
             raise RuntimeError('Local Chromium is unavailable for the browser test')
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(executable_path=str(CHROME), headless=True, args=['--no-sandbox', '--disable-background-networking'])
+            browser = playwright.chromium.launch(executable_path=str(CHROME) if CHROME.exists() else None, headless=True, args=['--no-sandbox', '--disable-background-networking'])
             page = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))

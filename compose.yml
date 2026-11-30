@@ -1,0 +1,28 @@
+services:
+  runs:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - runs-data:/data
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      RUNS_DOMAIN: ${RUNS_DOMAIN:?Set RUNS_DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - runs
+
+volumes:
+  runs-data:
+  caddy-data:
+  caddy-config:

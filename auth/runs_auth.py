@@ -4,13 +4,13 @@
 Caddy serves /auth/* from this service and asks GET /auth/verify before every
 other request. There is no self-registration. An admin creates a one-time link
 on /auth/admin: an invitation for a new person, or a password reset for an
-existing one. It is emailed from runs@isach.be when SMTP is configured
-(RUNS_SMTP_* variables, as in corpus), or copied by hand. The recipient creates
+existing one. It is emailed when SMTP is configured (RUNS_SMTP_* variables),
+or copied by hand. The recipient creates
 a passkey (for example in iCloud Keychain) or chooses a password. Links carry their token in the URL fragment, so it never
 reaches a server log, and only its hash is stored. Everything lives in one
 SQLite file that must stay private.
 
-    runs_auth.py serve --db PATH --origin https://runs.isach.be [--port 19093]
+    runs_auth.py serve --db PATH --origin https://runs.example.org [--host 127.0.0.1] [--port 19093]
     runs_auth.py add-admin --db PATH USERNAME          # asks for a password
     runs_auth.py invite --db PATH --origin URL USERNAME [--email ADDRESS]
 """
@@ -54,7 +54,6 @@ USERNAME = re.compile(r'^[a-z0-9][a-z0-9._-]{0,31}$')
 MIN_PASSWORD = 12
 LOCKOUT_FAILURES, LOCKOUT_SECONDS = 10, 15 * 60
 SCHEMA_VERSION = 3
-DEFAULT_SENDER = 'Runs <runs@isach.be>'
 EMAIL = re.compile(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,63}")
 
 SCHEMA = '''
@@ -201,21 +200,23 @@ class MailError(Exception):
 
 
 class Mailer:
-    """Sends link emails over SMTP. Configured like corpus, with RUNS_SMTP_HOST,
+    """Sends link emails over SMTP. Configured with RUNS_SMTP_HOST,
     RUNS_SMTP_PORT (587), RUNS_SMTP_SECURITY (starttls or ssl), RUNS_SMTP_USERNAME,
-    RUNS_SMTP_PASSWORD and RUNS_SMTP_FROM (default Runs <runs@isach.be>)."""
+    RUNS_SMTP_PASSWORD and RUNS_SMTP_FROM (default Runs <runs@DOMAIN>, where
+    DOMAIN is the site's host name)."""
 
-    def __init__(self, env=None):
+    def __init__(self, env=None, domain='localhost'):
         env = os.environ if env is None else env
         self.host = env.get('RUNS_SMTP_HOST', '').strip()
         self.port = int(env.get('RUNS_SMTP_PORT') or 587)
         self.security = env.get('RUNS_SMTP_SECURITY') or 'starttls'
         self.username = env.get('RUNS_SMTP_USERNAME', '')
         self.password = env.get('RUNS_SMTP_PASSWORD', '')
-        self.sender = env.get('RUNS_SMTP_FROM') or DEFAULT_SENDER
+        self.sender = env.get('RUNS_SMTP_FROM') or f'Runs <runs@{domain}>'
         if self.security not in ('starttls', 'ssl'):
             raise ValueError('RUNS_SMTP_SECURITY must be starttls or ssl')
-        email_address(parseaddr(self.sender)[1])
+        if self.host:
+            email_address(parseaddr(self.sender)[1])
 
     @property
     def enabled(self):
@@ -293,7 +294,7 @@ class Refused(Exception):
 
 def build_app(db_path, origin, mailer=None):
     origin = origin.rstrip('/')
-    mailer = mailer or Mailer()
+    mailer = mailer or Mailer(domain=urlsplit(origin).hostname or 'localhost')
     parts = urlsplit(origin)
     rp_id = parts.hostname
     secure = parts.scheme == 'https'
@@ -961,6 +962,7 @@ def main(argv=None):
     serve = sub.add_parser('serve')
     serve.add_argument('--db', required=True)
     serve.add_argument('--origin', required=True)
+    serve.add_argument('--host', default='127.0.0.1')
     serve.add_argument('--port', type=int, default=19093)
     admin = sub.add_parser('add-admin', help='create an admin, or reset an existing user\'s password and make them admin')
     admin.add_argument('--db', required=True)
@@ -978,7 +980,7 @@ def main(argv=None):
     init_db(args.db)
     if args.command == 'serve':
         import uvicorn
-        uvicorn.run(build_app(args.db, args.origin), host='127.0.0.1', port=args.port,
+        uvicorn.run(build_app(args.db, args.origin), host=args.host, port=args.port,
                     access_log=False, log_level='warning', proxy_headers=False)
     elif args.command == 'add-admin':
         password = sys.stdin.readline().rstrip('\n') if args.password_stdin else getpass.getpass('Password: ')
